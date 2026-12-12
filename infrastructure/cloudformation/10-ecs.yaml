@@ -440,7 +440,7 @@
                 "CMD",
                 "python",
                 "-c",
-                "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/v1/salud',timeout=3)"
+                "import os,urllib.request;urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/v1/salud',headers={'X-Origin-Verify':os.environ['ORIGIN_SECRET']}),timeout=3)"
               ],
               "Interval": 30,
               "Timeout": 5,
@@ -1035,7 +1035,7 @@
                 "CMD",
                 "python",
                 "-c",
-                "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/v1/salud',timeout=3)"
+                "import os,urllib.request;urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/v1/salud',headers={'X-Origin-Verify':os.environ['ORIGIN_SECRET']}),timeout=3)"
               ],
               "Interval": 30,
               "Timeout": 5,
@@ -1750,7 +1750,7 @@
                 "CMD",
                 "python",
                 "-c",
-                "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/v1/salud',timeout=3)"
+                "import os,urllib.request;urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/v1/salud',headers={'X-Origin-Verify':os.environ['ORIGIN_SECRET']}),timeout=3)"
               ],
               "Interval": 30,
               "Timeout": 5,
@@ -2270,7 +2270,7 @@
                 "CMD",
                 "python",
                 "-c",
-                "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/v1/salud',timeout=3)"
+                "import os,urllib.request;urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/v1/salud',headers={'X-Origin-Verify':os.environ['ORIGIN_SECRET']}),timeout=3)"
               ],
               "Interval": 30,
               "Timeout": 5,
