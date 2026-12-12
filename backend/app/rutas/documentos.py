@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+import os
+import uuid
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends
@@ -151,6 +153,9 @@ async def transferir(d: TransferenciaIn, tareas: BackgroundTasks, s: Sesion = De
                                   d.objetos, d.nodo_origen, d.nodo_destino, d.ubicacion_destino, d.criterio_asignacion, d.transportista)
         await conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
         resultado = await _numero(conn, uid)
+        if os.getenv("MS_OUTBOX_ENABLED") == "true":
+            await conn.execute("INSERT INTO ms.outbox (id, tipo, datos, request_id) VALUES ($1::uuid, $2, $3::jsonb, $4)",
+                               str(uuid.uuid4()), "transferencia.enviada", {"documento": str(uid)}, s.request_id)
     tareas.add_task(publicar_evento, "transferencia.enviada", {**resultado, "objetos": d.objetos, "nodo_origen": d.nodo_origen, "nodo_destino": d.nodo_destino, "estado": "ENVIADA", "fecha": datetime.now(timezone.utc).isoformat()})
     return resultado
 

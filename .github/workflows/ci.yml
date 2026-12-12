@@ -1,0 +1,106 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: pruebas_local
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s
+          --health-timeout 5s --health-retries 30
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: pruebas_local
+      DB_HOST: localhost
+      DB_CLAVE_API: api_dev_pass
+      DB_CLAVE_MCP: mcp_dev_pass
+      ECORAEE_MATH: ${{ github.workspace }}/math
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: chmod +x database/*.sh
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: pip install -r backend/requirements-dev.txt
+      - run: python -m pytest -q -p no:cacheprovider
+        working-directory: backend
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: pruebas_local
+          POSTGRES_DB: ecoraee
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s
+          --health-timeout 5s --health-retries 30
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: pruebas_local
+      POSTGRES_USER: postgres
+      POSTGRES_DB: ecoraee
+      API_DB_PASS: api_dev_pass
+      MCP_DB_PASS: mcp_dev_pass
+      DB_SCRIPTS: ${{ github.workspace }}/database
+    steps:
+      - uses: actions/checkout@v4
+      - run: chmod +x database/*.sh
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: ./run.sh && psql -d ecoraee -v ON_ERROR_STOP=1 -q -1 -f 10_integracion.sql
+        working-directory: database
+      - run: psql -d ecoraee -v ON_ERROR_STOP=1 -f database/06_pruebas.sql
+      - name: Comprobar resultados de las pruebas SQL
+        run: |
+          psql -d ecoraee -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM prueba.resultado) OR EXISTS (SELECT 1 FROM prueba.resultado WHERE estado = 'FAIL') THEN RAISE EXCEPTION 'Pruebas SQL fallidas o sin resultados'; END IF; END \$\$;"
+  microservicios:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        servicio: [identidad, inventario, trazabilidad, analitica]
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p backend/wheels
+      - run: docker build -f "services/ms-${SERVICIO}/Dockerfile" -t "ecoraee-ci-${SERVICIO}" .
+        env:
+          SERVICIO: ${{ matrix.servicio }}
+  plantillas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install cfn-lint
+      - run: cfn-lint infrastructure/cloudformation/*.yaml

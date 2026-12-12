@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from ..seguridad import sesion, perfil, Sesion
 from ..errores import ErrorAPI
-from ..prediccion import holt
+from ..prediccion import holt, seleccionar_modelo
 
 router = APIRouter(prefix="/prediccion", tags=["Predicción"])
 log = logging.getLogger(__name__)
@@ -53,3 +53,39 @@ async def recoleccion(categoria: str | None = None, semanas: int = Query(8, ge=1
     except Exception:
         log.exception("No se pudo calcular la proyección")
         return {"disponible": False, "metodo": "Holt", "parametros": {}, "fuente_modelo": None, "historia": [], "plataforma": [], "pronostico": [], "mape": None, "nota": "No hay datos suficientes o la proyección no está disponible."}
+
+
+@router.get('/referencia')
+async def referencia(categoria: Literal['TODAS', 'TIC', 'MONITOR', 'PEQ_ELECTRO'] = 'TODAS',
+                     trimestres: int = Query(4, ge=4, le=8), s: Sesion = Depends(sesion)):
+    async with s.tx() as conn:
+        p = await perfil(conn)
+        if not any(p.rol(r) for r in ('ADMINISTRADOR', 'COORDINADOR_LOGISTICO', 'COMITE_ARQUITECTURA', 'AUDITOR')):
+            raise ErrorAPI(403, 'No tienes permiso para consultar la proyección', 'EC403')
+    fuente = {'texto': 'Environment Agency, WEEE collected in the UK (RAEE doméstico, Total separately collected)',
+              'url': 'https://www.gov.uk/government/statistical-data-sets/waste-electrical-and-electronic-equipment-weee-in-the-uk',
+              'licencia': 'Open Government Licence v3.0'}
+    nota = ('Referencia real del Reino Unido: Ecuador no publica series abiertas comparables. '
+            'TODAS suma únicamente las tres categorías mapeadas. Banda aproximada del 80 % basada en residuos.')
+    try:
+        async with s.tx() as conn:
+            filas = await conn.fetch("""SELECT anio, trimestre, sum(toneladas) valor, count(*) n
+                FROM api.v1_referencia_raee WHERE categoria_app IS NOT NULL
+                  AND ($1::text = 'TODAS' OR categoria_app = $1)
+                GROUP BY anio, trimestre ORDER BY anio, trimestre""", categoria)
+        esperado = 3 if categoria == 'TODAS' else 1
+        if any(f['n'] != esperado for f in filas) or any(
+            (b['anio'] * 4 + b['trimestre']) != (a['anio'] * 4 + a['trimestre'] + 1)
+            for a, b in zip(filas, filas[1:])):
+            raise ValueError('Serie incompleta')
+        historia = [{'periodo': f"{f['anio']}-T{f['trimestre']}", 'valor': float(f['valor'])} for f in filas]
+        resultado = seleccionar_modelo([x['valor'] for x in historia], trimestres)
+        ultimo = filas[-1]['anio'] * 4 + filas[-1]['trimestre'] - 1
+        for i, punto in enumerate(resultado['pronostico'], 1):
+            anio, trimestre = divmod(ultimo + i, 4)
+            punto['periodo'] = f'{anio}-T{trimestre+1}'
+        return {'disponible': True, 'fuente': fuente, 'unidad': 't/trimestre', 'historia': historia, **resultado, 'nota': nota}
+    except Exception:
+        log.exception('No se pudo calcular el pronóstico de referencia')
+        return {'disponible': False, 'fuente': fuente, 'unidad': 't/trimestre', 'historia': [],
+                'comparacion': [], 'modelo_elegido': None, 'pronostico': [], 'nota': 'La referencia no está disponible. ' + nota}

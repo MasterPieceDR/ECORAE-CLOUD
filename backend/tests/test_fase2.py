@@ -150,15 +150,18 @@ async def test_fase2_catalogo_modelos_y_regla_24h(actores):
 
     coord, gen, admin = (actores[x] for x in ("coordinador", "gen.universidad", "admin"))
     nombre = f"Modelo prueba {uuid4().hex[:8]}"
-    datos = {"categoria": "MONITOR", "marca": "LG", "nombre": nombre, "anio": 2020, "peso": 3.5}
+    datos = {"categoria": "MONITOR", "marca": "LG", "nombre": nombre, "anio": 2020, "peso": 3.5, "pulgadas": 24, "capacidad": 40, "unidad_capacidad": "W"}
     assert (await gen.post("/catalogo/modelos", datos)).status_code == 403
     r = await coord.post("/catalogo/modelos", datos)
     assert r.status_code == 201, r.text
     uid = r.json()["uid"]
     lista = await gen.get("/catalogo/modelos", params={"categoria": "MONITOR", "marca": "LG", "q": nombre})
-    assert lista.status_code == 200 and any(m["uid"] == uid and m["editable"] for m in lista.json())
+    assert lista.status_code == 200 and any(m["uid"] == uid and m["editable"] and float(m["pulgadas"]) == 24 and float(m["capacidad"]) == 40 and m["unidad_capacidad"] == "W" for m in lista.json())
     cambio = {"nombre": nombre + " editado", "anio": 2021, "peso": 4, "activo": True}
     assert (await coord.put(f"/catalogo/modelos/{uid}", cambio)).status_code == 200
+    lista = await gen.get("/catalogo/modelos", params={"q": nombre})
+    assert any(m["uid"] == uid and float(m["pulgadas"]) == 24 and m["unidad_capacidad"] == "W" for m in lista.json())
+    assert (await coord.put(f"/catalogo/modelos/{uid}", {**cambio, "capacidad": None})).status_code == 422
     imagen = imagen_prueba()
     r = await subir_imagen_modelo(coord, uid, imagen)
     assert r.status_code == 200, r.text
@@ -194,7 +197,7 @@ async def test_fase2_objetos_modelo_serie_y_fotos(actores):
     assert (await gen.post("/objetos/dispositivos", {**base, "marca": "HP", "modelo_uid": modelo})).status_code == 422
     assert (await gen.post("/objetos/dispositivos", {**base, "numero_serie": "abc?"})).status_code == 422
     assert (await gen.post("/objetos/dispositivos", {"categoria": "CELULAR", "peso_kg": 1})).status_code == 422
-    serie = f"F2/{sufijo}"
+    serie = f"LG{sufijo}"
     r = await gen.post("/objetos/dispositivos", {**base, "modelo_uid": modelo, "numero_serie": f"  {serie.lower()}  "})
     assert r.status_code == 201, r.text
     codigo, uid = r.json()["codigo"], r.json()["uid"]
@@ -317,7 +320,7 @@ def test_serie_separa_fuentes_y_categorias(base_de_datos):
         with conn.cursor() as cur:
             cur.execute("""SELECT c.codigo, count(h.semana) FROM cat.categoria_raee c
                            LEFT JOIN ind.historial_recoleccion_semanal h ON h.categoria_id=c.id AND h.sintetico
-                           WHERE c.nivel=2 GROUP BY c.codigo""")
+                           WHERE c.nivel=2 AND c.codigo <> 'OTRO' GROUP BY c.codigo""")  # OTRO: equipo sin identificar, sin historial
             assert all(n == 52 for _, n in cur.fetchall())
             cur.execute("SELECT semana, categoria, equipos, peso_kg FROM api.v1_serie_recoleccion WHERE fuente='PLATAFORMA' LIMIT 1")
             semana, categoria, equipos, peso = cur.fetchone()
@@ -352,3 +355,29 @@ def test_script_historial_se_puede_reaplicar(base_de_datos):
                            (SELECT count(*) FROM ind.historial_recoleccion_semanal h WHERE h.categoria_id=c.id AND h.sintetico) <> 52""")
             assert cur.fetchone()[0] == 0
         conn.rollback()
+
+
+@pytest.mark.asyncio
+async def test_referencia_raee(actores):
+    assert (await actores['gen.universidad'].get('/prediccion/referencia')).status_code == 403
+    for categoria in ('TODAS', 'TIC', 'MONITOR', 'PEQ_ELECTRO'):
+        r = await actores['coordinador'].get('/prediccion/referencia', params={'categoria': categoria, 'trimestres': 8})
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d['disponible'] and len(d['historia']) == 35 and len(d['pronostico']) == 8
+        assert d['historia'][-1]['periodo'] == '2026-T3' and d['pronostico'][0]['periodo'] == '2026-T4'
+        assert d['modelo_elegido'] == min(d['comparacion'], key=lambda x: x['mape'])['modelo']
+        assert all(p['inferior'] <= p['valor'] <= p['superior'] for p in d['pronostico'])
+
+@pytest.mark.parametrize("campo,valor", [
+    ("ram_gb", 3), ("almacenamiento_gb", 123), ("tipo_almacenamiento", "NVME"),
+    ("procesador", "procesador inventado"),
+])
+def test_registro_guiado_rechaza_atributos_fuera_de_catalogo(campo, valor):
+    import asyncio
+    from app.rutas.objetos import DispositivoIn, registrar
+    datos = DispositivoIn(categoria="PORTATIL", peso_kg=2, modelo_uid="00000000-0000-0000-0000-000000000001", atributos={campo: valor})
+    with pytest.raises(ErrorAPI) as error:
+        asyncio.run(registrar(datos, None))
+    assert error.value.estado == 422
+

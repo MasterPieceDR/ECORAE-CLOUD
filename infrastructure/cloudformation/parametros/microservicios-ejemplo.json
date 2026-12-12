@@ -1,0 +1,58 @@
+[
+  {
+    "ParameterKey": "Prefijo",
+    "ParameterValue": "ecoraee"
+  },
+  {
+    "ParameterKey": "VpcId",
+    "ParameterValue": "vpc-REEMPLAZAR"
+  },
+  {
+    "ParameterKey": "Subredes",
+    "ParameterValue": "subnet-REEMPLAZAR,subnet-REEMPLAZAR"
+  },
+  {
+    "ParameterKey": "SecretoJWT",
+    "ParameterValue": "arn:aws:secretsmanager:us-east-1:000000000000:secret:REEMPLAZAR"
+  },
+  {
+    "ParameterKey": "SecretoOrigen",
+    "ParameterValue": "arn:aws:secretsmanager:us-east-1:000000000000:secret:REEMPLAZAR"
+  },
+  {
+    "ParameterKey": "BucketEvidencias",
+    "ParameterValue": "REEMPLAZAR"
+  },
+  {
+    "ParameterKey": "BucketContenidos",
+    "ParameterValue": "REEMPLAZAR"
+  },
+  {
+    "ParameterKey": "OrigenCORS",
+    "ParameterValue": "https://REEMPLAZAR"
+  },
+  {
+    "ParameterKey": "CorreoRemitente",
+    "ParameterValue": "no-reply@example.com"
+  },
+  {
+    "ParameterKey": "SecretoBDIdentidad",
+    "ParameterValue": "arn:aws:secretsmanager:us-east-1:000000000000:secret:REEMPLAZAR-Identidad"
+  },
+  {
+    "ParameterKey": "SecretoBDInventario",
+    "ParameterValue": "arn:aws:secretsmanager:us-east-1:000000000000:secret:REEMPLAZAR-Inventario"
+  },
+  {
+    "ParameterKey": "SecretoBDTrazabilidad",
+    "ParameterValue": "arn:aws:secretsmanager:us-east-1:000000000000:secret:REEMPLAZAR-Trazabilidad"
+  },
+  {
+    "ParameterKey": "SecretoBDAnalitica",
+    "ParameterValue": "arn:aws:secretsmanager:us-east-1:000000000000:secret:REEMPLAZAR-Analitica"
+  },
+  {
+    "ParameterKey": "GrupoSeguridadBD",
+    "ParameterValue": "sg-REEMPLAZAR (salida DBSG de 02-seguridad)"
+  }
+]

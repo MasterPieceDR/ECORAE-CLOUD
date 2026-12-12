@@ -26,6 +26,15 @@
     "PublicDnsName": {
       "Type": "String",
       "Description": "DNS publico de la instancia EC2"
+    },
+    "ApiHttps": {
+      "Type": "String",
+      "Default": "false",
+      "AllowedValues": [
+        "true",
+        "false"
+      ],
+      "Description": "true para API Gateway; PublicDnsName es su dominio sin esquema"
     }
   },
   "Resources": {
@@ -85,7 +94,13 @@
                 "Ref": "PublicDnsName"
               },
               "CustomOriginConfig": {
-                "OriginProtocolPolicy": "http-only",
+                "OriginProtocolPolicy": {
+                  "Fn::If": [
+                    "ApiGatewayHttps",
+                    "https-only",
+                    "http-only"
+                  ]
+                },
                 "HTTPPort": 80
               },
               "OriginCustomHeaders": [
@@ -215,6 +230,16 @@
           "Fn::Sub": "${Prefijo}-Domain"
         }
       }
+    }
+  },
+  "Conditions": {
+    "ApiGatewayHttps": {
+      "Fn::Equals": [
+        {
+          "Ref": "ApiHttps"
+        },
+        "true"
+      ]
     }
   }
 }

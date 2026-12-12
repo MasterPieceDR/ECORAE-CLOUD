@@ -1,0 +1,106 @@
+name: ecoraee_ms
+x-entorno: &entorno
+  ENTORNO: desarrollo
+  DB_HOST: db
+  DB_NOMBRE: ecoraee
+  DB_CLAVE_API: ${API_DB_PASS:-api_local_cambiar}
+  DB_CLAVE_MCP: ${MCP_DB_PASS:-mcp_local_cambiar}
+  JWT_SECRETO: ${JWT_SECRETO:-local-solo-desarrollo-cambiar}
+  CORREO_MODO: smtp
+  CORREO_SMTP_HOST: mailpit
+  CORREO_SMTP_PUERTO: 1025
+  AUTH_MODO: local
+  DEMO: ${DEMO:-true}
+  ALMACEN_MODO: s3
+  AWS_ENDPOINT_URL: http://localstack:4566
+  AWS_ENDPOINT_URL_PUBLICA: http://localhost:4566
+  AWS_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  ALMACEN_DIR: /app/almacen
+  CORS_ORIGENES: http://localhost:8080,http://localhost:5171
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ecoraee
+      POSTGRES_USER: ecoraee_admin
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASS:-admin_local_cambiar}
+      API_DB_PASS: ${API_DB_PASS:-api_local_cambiar}
+      MCP_DB_PASS: ${MCP_DB_PASS:-mcp_local_cambiar}
+      MS_IDENTIDAD_PASS: ${MS_IDENTIDAD_PASS:-identidad_local_cambiar}
+      MS_INVENTARIO_PASS: ${MS_INVENTARIO_PASS:-inventario_local_cambiar}
+      MS_TRAZABILIDAD_PASS: ${MS_TRAZABILIDAD_PASS:-trazabilidad_local_cambiar}
+      MS_ANALITICA_PASS: ${MS_ANALITICA_PASS:-analitica_local_cambiar}
+      DEMO: ${DEMO:-true}
+    volumes:
+      - ./database:/database:ro
+      - ./database/docker-init.sh:/docker-entrypoint-initdb.d/00_ecoraee.sh:ro
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U ecoraee_admin -d ecoraee && psql -U ecoraee_admin -d ecoraee -tAc \"select 1 from pg_roles where rolname='ecoraee_api_svc'\" | grep -q 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+  mailpit:
+    image: axllent/mailpit:v1.27.9
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
+  localstack:
+    build: {context: ., dockerfile: scripts/localstack/Dockerfile}
+    environment: {SERVICES: "s3,sns,sqs", AWS_DEFAULT_REGION: us-east-1}
+    ports: ["127.0.0.1:4566:4566"]
+  identidad:
+    build: {context: ., dockerfile: services/ms-identidad/Dockerfile}
+    environment:
+      <<: *entorno
+      DB_USUARIO_API: ecoraee_ms_identidad
+      DB_USUARIO_MCP: ecoraee_ms_identidad
+      DB_CLAVE_API: ${MS_IDENTIDAD_PASS:-identidad_local_cambiar}
+      DB_CLAVE_MCP: ${MS_IDENTIDAD_PASS:-identidad_local_cambiar}
+    volumes: [almacen:/app/almacen]
+    depends_on: {db: {condition: service_healthy}}
+  inventario:
+    build: {context: ., dockerfile: services/ms-inventario/Dockerfile}
+    environment:
+      <<: *entorno
+      DB_USUARIO_API: ecoraee_ms_inventario
+      DB_USUARIO_MCP: ecoraee_ms_inventario
+      DB_CLAVE_API: ${MS_INVENTARIO_PASS:-inventario_local_cambiar}
+      DB_CLAVE_MCP: ${MS_INVENTARIO_PASS:-inventario_local_cambiar}
+      MS_OUTBOX_ENABLED: "true"
+      MS_TOPIC_ARN: arn:aws:sns:us-east-1:000000000000:ecoraee-transferencias
+    volumes: [almacen:/app/almacen]
+    depends_on: {db: {condition: service_healthy}}
+  trazabilidad:
+    build: {context: ., dockerfile: services/ms-trazabilidad/Dockerfile}
+    environment:
+      <<: *entorno
+      DB_USUARIO_API: ecoraee_ms_trazabilidad
+      DB_USUARIO_MCP: ecoraee_ms_trazabilidad
+      DB_CLAVE_API: ${MS_TRAZABILIDAD_PASS:-trazabilidad_local_cambiar}
+      DB_CLAVE_MCP: ${MS_TRAZABILIDAD_PASS:-trazabilidad_local_cambiar}
+      MS_QUEUE_URL: http://localstack:4566/000000000000/ecoraee-trazabilidad
+    volumes: [almacen:/app/almacen]
+    depends_on: {db: {condition: service_healthy}}
+  analitica:
+    build: {context: ., dockerfile: services/ms-analitica/Dockerfile}
+    environment:
+      <<: *entorno
+      DB_USUARIO_API: ecoraee_ms_analitica
+      DB_USUARIO_MCP: ecoraee_ms_analitica
+      DB_CLAVE_API: ${MS_ANALITICA_PASS:-analitica_local_cambiar}
+      DB_CLAVE_MCP: ${MS_ANALITICA_PASS:-analitica_local_cambiar}
+    volumes: [almacen:/app/almacen]
+    depends_on: {db: {condition: service_healthy}}
+  api:
+    image: nginx:1.29-alpine
+    volumes: ["./services/gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on: [identidad, inventario, trazabilidad, analitica]
+  web:
+    build: ./frontend
+    ports: ["${WEB_PORT:-8080}:80"]
+    depends_on: [api]
+volumes:
+  datos:
+  almacen:

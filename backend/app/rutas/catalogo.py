@@ -18,7 +18,13 @@ MAX_IMAGEN = 10 * 1024 * 1024
 MimeImagen = Literal["image/jpeg", "image/png", "image/webp"]
 
 
-class ModeloIn(BaseModel):
+class AtributosModelo(BaseModel):
+    pulgadas: float | None = Field(None, gt=0, le=1000)
+    capacidad: float | None = Field(None, gt=0, le=1000000000)
+    unidad_capacidad: Literal["GB", "W", "L"] | None = None
+
+
+class ModeloIn(AtributosModelo):
     categoria: str = Field(min_length=1, max_length=40)
     marca: str = Field(min_length=1, max_length=40)
     nombre: str = Field(min_length=1, max_length=120)
@@ -26,7 +32,7 @@ class ModeloIn(BaseModel):
     peso: float | None = Field(None, gt=0, le=2000)
 
 
-class ModeloUpd(BaseModel):
+class ModeloUpd(AtributosModelo):
     nombre: str = Field(min_length=1, max_length=120)
     anio: int | None = Field(None, ge=1970, le=2100)
     peso: float | None = Field(None, gt=0, le=2000)
@@ -63,6 +69,7 @@ async def modelos(categoria: str | None = None, marca: str | None = None, q: str
 async def crear(d: ModeloIn, s: Sesion = Depends(sesion)):
     async with s.tx() as conn:
         uid = await conn.fetchval("SELECT api.fn_crear_modelo($1, $2, $3, $4, $5)", d.categoria, d.marca, d.nombre, d.anio, d.peso)
+        await conn.execute("SELECT api.fn_atributos_modelo($1::uuid, $2, $3, $4)", uid, d.pulgadas, d.capacidad, d.unidad_capacidad)
     return {"uid": uid}
 
 
@@ -70,6 +77,11 @@ async def crear(d: ModeloIn, s: Sesion = Depends(sesion)):
 async def actualizar(uid: UUID, d: ModeloUpd, s: Sesion = Depends(sesion)):
     async with s.tx() as conn:
         await conn.execute("SELECT api.fn_actualizar_modelo($1::uuid, $2, $3, $4, $5)", str(uid), d.nombre, d.anio, d.peso, d.activo)
+        campos = {"pulgadas", "capacidad", "unidad_capacidad"}
+        if d.model_fields_set & campos:
+            prev = await conn.fetchrow("SELECT pulgadas, capacidad, unidad_capacidad FROM api.v1_modelo_equipo WHERE uid=$1::uuid", uid)
+            valores = [getattr(d, k) if k in d.model_fields_set else prev[k] for k in ("pulgadas", "capacidad", "unidad_capacidad")]
+            await conn.execute("SELECT api.fn_atributos_modelo($1::uuid, $2, $3, $4)", uid, *valores)
     return {"ok": True}
 
 

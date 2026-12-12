@@ -1,0 +1,447 @@
+{
+  "name": "bot ecoraee",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bot-ecoraee",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "bot-ecoraee"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "api_base",
+              "type": "string",
+              "value": "http://host.docker.internal:8080/api/v1"
+            },
+            {
+              "id": "c2",
+              "name": "token",
+              "type": "string",
+              "value": "={{ $json.body.token || '' }}"
+            },
+            {
+              "id": "c3",
+              "name": "sesion",
+              "type": "string",
+              "value": "={{ ($json.body.sesion_id || 'anonima').toString().slice(0, 60) }}"
+            },
+            {
+              "id": "c4",
+              "name": "confirmado",
+              "type": "boolean",
+              "value": "={{ $json.body.confirmar === true }}"
+            },
+            {
+              "id": "c5",
+              "name": "usuario",
+              "type": "string",
+              "value": "={{ $json.body.usuario_nombre || 'usuario' }}"
+            },
+            {
+              "id": "c6",
+              "name": "rol",
+              "type": "string",
+              "value": "={{ $json.body.usuario_rol || '' }}"
+            },
+            {
+              "id": "c7",
+              "name": "mensaje",
+              "type": "string",
+              "value": "={{ ($json.body.mensaje || '').toString().slice(0, 2000) }}"
+            },
+            {
+              "id": "c8",
+              "name": "accion",
+              "type": "object",
+              "value": "={{ $json.body.accion || {} }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.mensaje }}",
+        "options": {
+          "systemMessage": "=Eres Chispa, la mascota y asistente de EcoRAEE Cloud, una plataforma universitaria de trazabilidad de residuos de aparatos eléctricos y electrónicos (RAEE) en Ecuador. Todos los datos son sintéticos.\nHablas en español, con calidez y frases cortas. La persona se llama {{ $('Config').item.json.usuario }} y su rol es {{ $('Config').item.json.rol }}. Salúdala por su nombre solo al inicio de la conversación.\n\nHERRAMIENTAS\n- listar_herramientas: devuelve las herramientas que el rol de la persona puede usar (nombre, descripción, si escriben y su esquema de argumentos). Úsala antes de ejecutar algo si no conoces el nombre exacto o los argumentos.\n- ejecutar_herramienta: ejecuta una herramienta de la plataforma por su nombre exacto con un objeto JSON de argumentos. La plataforma aplica permisos, límites y bitácora.\n\nREGLAS\n1. Nunca inventes datos: si la pregunta necesita datos de la plataforma, usa las herramientas.\n2. Las herramientas de escritura (registrar, modificar, ejecutar flujo, etc.) devuelven estado PENDIENTE_CONFIRMACION la primera vez. En ese caso explica en una frase qué se hará y termina tu respuesta con una última línea EXACTA con este formato, sin nada después:\nACCION_PENDIENTE: {\"herramienta\": \"<nombre>\", \"argumentos\": {...}}\n3. Tú nunca ejecutas escrituras: la aplicación muestra un botón Aprobar y la ejecución confirmada la hace la plataforma directamente, no tú.\n4. Si una herramienta devuelve error o falta permiso, explícalo sin tecnicismos y sugiere qué hacer.\n5. No pidas ni muestres contraseñas, tokens ni datos personales.\n6. Respuestas breves (máximo 6 líneas) salvo que pidan detalle; usa listas cuando ayuden."
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Chispa (agente)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        700,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "Modelo Gemini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        580,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Config').item.json.sesion }}",
+        "contextWindowLength": 12
+      },
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "Memoria de la conversación",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Lista las herramientas de EcoRAEE Cloud disponibles para el rol de la persona: nombre exacto, descripción, si requiere confirmación y esquema de argumentos.",
+        "url": "={{ $('Config').item.json.api_base }}/asistente/herramientas",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config').item.json.token }}"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "=n8n-{{ $('Config').item.json.sesion }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "listar_herramientas",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        860,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Ejecuta una herramienta de EcoRAEE Cloud. Parámetros: herramienta (nombre exacto devuelto por listar_herramientas) y argumentos_json (objeto JSON en texto con los argumentos según su esquema; usa {} si no tiene).",
+        "method": "POST",
+        "url": "={{ $('Config').item.json.api_base }}/asistente/ejecutar",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config').item.json.token }}"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "=n8n-{{ $('Config').item.json.sesion }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ herramienta: $fromAI('herramienta', 'Nombre exacto de la herramienta', 'string'), argumentos: JSON.parse($fromAI('argumentos_json', 'Objeto JSON en texto con los argumentos de la herramienta; {} si no tiene', 'string') || '{}'), confirmado: false, sesion: $('Config').item.json.sesion }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "name": "ejecutar_herramienta",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const salida = String($input.first().json.output || '').trim();\nconst marca = 'ACCION_PENDIENTE:';\nconst i = salida.lastIndexOf(marca);\nlet respuesta = salida, accion = null;\nif (i >= 0) {\n  respuesta = salida.slice(0, i).trim();\n  try { accion = JSON.parse(salida.slice(i + marca.length).trim()); } catch (e) { accion = null; }\n}\nreturn [{ json: { respuesta: respuesta || 'Listo.', requiere_confirmacion: !!accion, accion, sesion_id: $('Config').first().json.sesion } }];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Formatear respuesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "name": "Responder a la app",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1300,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "k1",
+              "leftValue": "={{ $json.confirmado }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-00000000000a",
+      "name": "¿Aprobó una acción?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.api_base }}/asistente/ejecutar",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.token }}"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "=n8n-{{ $json.sesion }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ herramienta: $json.accion.herramienta, argumentos: $json.accion.argumentos || {}, confirmado: true, sesion: $json.sesion }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "a1000000-0000-4000-8000-00000000000b",
+      "name": "Ejecutar acción aprobada",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json || {};\nconst nombre = r.herramienta || 'la acción';\nlet respuesta;\nif (r.estado === 'OK') respuesta = `Listo, ejecuté ${nombre}` + (r.filas != null ? ` (${r.filas} registro(s)).` : '.');\nelse respuesta = `No se pudo ejecutar ${nombre}: ${r.mensaje || r.detail || 'error desconocido'}`;\nreturn [{ json: { respuesta, requiere_confirmacion: false, accion: null, resultado: r.resultado ?? null, sesion_id: $('Config').first().json.sesion } }];"
+      },
+      "id": "a1000000-0000-4000-8000-00000000000c",
+      "name": "Resumir resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "¿Aprobó una acción?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chispa (agente)": {
+      "main": [
+        [
+          {
+            "node": "Formatear respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear respuesta": {
+      "main": [
+        [
+          {
+            "node": "Responder a la app",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo Gemini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Chispa (agente)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria de la conversación": {
+      "ai_memory": [
+        [
+          {
+            "node": "Chispa (agente)",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "listar_herramientas": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chispa (agente)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ejecutar_herramienta": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chispa (agente)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Aprobó una acción?": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar acción aprobada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chispa (agente)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar acción aprobada": {
+      "main": [
+        [
+          {
+            "node": "Resumir resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir resultado": {
+      "main": [
+        [
+          {
+            "node": "Responder a la app",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

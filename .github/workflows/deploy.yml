@@ -1,0 +1,145 @@
+name: Despliegue produccion
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      operacion:
+        description: Operacion manual
+        type: choice
+        options: [desplegar, instrucciones_migracion]
+        default: desplegar
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: produccion
+  cancel-in-progress: false
+jobs:
+  ci:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.operacion == 'desplegar')
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+  desplegar:
+    needs: ci
+    # Se omite (sin fallar) hasta que el entorno "produccion" tenga AWS_ROLE_ARN configurado.
+    if: vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    environment: produccion
+    env:
+      PREFIJO: ${{ vars.AWS_PREFIJO }}
+      BUCKET_FRONTEND: ${{ vars.BUCKET_FRONTEND }}
+      DISTRIBUCION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+      URL_PUBLICA: ${{ vars.URL_PUBLICA }}
+      VITE_API_URL: ${{ vars.VITE_API_URL }}
+      VITE_N8N_WEBHOOK_URL: ${{ vars.VITE_N8N_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: gha-${{ github.run_id }}-${{ github.run_attempt }}
+          aws-region: us-east-2
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - name: Construir y publicar imagenes
+        id: imagenes
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          : "${PREFIJO:?Configurar AWS_PREFIJO}"
+          mkdir -p backend/wheels
+          sha="${GITHUB_SHA:0:12}"
+          for servicio in identidad inventario trazabilidad analitica; do
+            imagen="$REGISTRY/$PREFIJO/ms-$servicio"
+            docker build -f "services/ms-$servicio/Dockerfile" -t "$imagen:$sha" -t "$imagen:latest" .
+            docker push "$imagen:$sha"
+            docker push "$imagen:latest"
+            echo "$servicio=$imagen:$sha" >> "$GITHUB_OUTPUT"
+          done
+      - name: Obtener definiciones actuales
+        run: |
+          set -euo pipefail
+          for servicio in identidad inventario trazabilidad analitica; do
+            arn=$(aws ecs describe-services --cluster "$PREFIJO" --services "$PREFIJO-$servicio" --query 'services[0].taskDefinition' --output text)
+            test -n "$arn" && test "$arn" != None
+            aws ecs describe-task-definition --task-definition "$arn" --query taskDefinition --output json > "$servicio.json"
+          done
+      - uses: aws-actions/amazon-ecs-render-task-definition@v1
+        id: identidad
+        with:
+          task-definition: identidad.json
+          container-name: identidad
+          image: ${{ steps.imagenes.outputs.identidad }}
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.identidad.outputs.task-definition }}
+          service: ${{ env.PREFIJO }}-identidad
+          cluster: ${{ env.PREFIJO }}
+          wait-for-service-stability: true
+      - uses: aws-actions/amazon-ecs-render-task-definition@v1
+        id: inventario
+        with:
+          task-definition: inventario.json
+          container-name: inventario
+          image: ${{ steps.imagenes.outputs.inventario }}
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.inventario.outputs.task-definition }}
+          service: ${{ env.PREFIJO }}-inventario
+          cluster: ${{ env.PREFIJO }}
+          wait-for-service-stability: true
+      - uses: aws-actions/amazon-ecs-render-task-definition@v1
+        id: trazabilidad
+        with:
+          task-definition: trazabilidad.json
+          container-name: trazabilidad
+          image: ${{ steps.imagenes.outputs.trazabilidad }}
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.trazabilidad.outputs.task-definition }}
+          service: ${{ env.PREFIJO }}-trazabilidad
+          cluster: ${{ env.PREFIJO }}
+          wait-for-service-stability: true
+      - uses: aws-actions/amazon-ecs-render-task-definition@v1
+        id: analitica
+        with:
+          task-definition: analitica.json
+          container-name: analitica
+          image: ${{ steps.imagenes.outputs.analitica }}
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.analitica.outputs.task-definition }}
+          service: ${{ env.PREFIJO }}-analitica
+          cluster: ${{ env.PREFIJO }}
+          wait-for-service-stability: true
+      - name: Compilar y publicar frontend
+        run: |
+          set -euo pipefail
+          : "${BUCKET_FRONTEND:?}" "${DISTRIBUCION_ID:?}" "${URL_PUBLICA:?}" "${VITE_API_URL:?}"
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+          aws s3 sync frontend/dist/ "s3://$BUCKET_FRONTEND/" --delete
+          aws cloudfront create-invalidation --distribution-id "$DISTRIBUCION_ID" --paths '/*'
+      - name: Comprobar salud publica
+        run: |
+          set -euo pipefail
+          for servicio in identidad inventario trazabilidad analitica; do
+            curl --fail --silent --show-error --retry 5 --retry-delay 10 --retry-all-errors "${URL_PUBLICA%/}/api/v1/$servicio/salud"
+          done
+  migracion_manual:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operacion == 'instrucciones_migracion'
+    runs-on: ubuntu-latest
+    environment: produccion
+    steps:
+      - name: Indicar procedimiento manual
+        run: |
+          echo 'La migracion requiere acceso privado y credenciales administrativas; no se ejecuta en GitHub Actions.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Siga docs/aws/ci-cd.md y ejecute infrastructure/scripts/migrar_base.sh desde un equipo autorizado.' >> "$GITHUB_STEP_SUMMARY"
