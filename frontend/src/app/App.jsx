@@ -5,6 +5,7 @@ import { AuthProvider, RequireAuth } from '@/features/auth';
 import { ToastProvider } from '@/shared/ui/Toast';
 import { PageSkeleton } from '@/shared/ui/Skeleton';
 import { AppLayout } from './layouts/AppLayout';
+import { ErrorRuta } from './ErrorRuta';
 
 const page = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
 const LandingPage = page(() => import('@/features/landing'), 'LandingPage');
@@ -15,6 +16,7 @@ const TareasPage = page(() => import('@/features/tareas'), 'TareasPage');
 const ObjetosPage = page(() => import('@/features/objetos/ObjetosPage'), 'ObjetosPage');
 const ObjetoPage = page(() => import('@/features/objetos/ObjetoPage'), 'ObjetoPage');
 const DocumentosPage = page(() => import('@/features/documentos'), 'DocumentosPage');
+const PrediccionPage = page(() => import('@/features/prediccion'), 'PrediccionPage');
 const RedPage = page(() => import('@/features/red'), 'RedPage');
 const CapacitacionPage = page(() => import('@/features/capacitacion'), 'CapacitacionPage');
 const ContenidoPage = page(() => import('@/features/capacitacion'), 'ContenidoPage');
@@ -28,11 +30,12 @@ const lazyEl = (Component) => <Suspense fallback={<PageSkeleton />}><Component /
 
 // HashRouter: funciona servido desde S3 + CloudFront sin reglas de reescritura (RF-CL-01)
 const router = createHashRouter([
-  { path: '/', element: lazyEl(LandingPage) },
-  { path: '/login', element: lazyEl(LoginPage) },
+  { path: '/', element: lazyEl(LandingPage), errorElement: <ErrorRuta /> },
+  { path: '/login', element: lazyEl(LoginPage), errorElement: <ErrorRuta /> },
   {
     path: '/app',
     element: <RequireAuth><AppLayout /></RequireAuth>,
+    errorElement: <ErrorRuta />,
     children: [
       { index: true, element: lazyEl(DashboardPage) },
       { path: 'catalogo', element: lazyEl(CatalogoPage) },
@@ -40,6 +43,7 @@ const router = createHashRouter([
       { path: 'objetos', element: lazyEl(ObjetosPage) },
       { path: 'objetos/:codigo', element: lazyEl(ObjetoPage) },
       { path: 'documentos', element: lazyEl(DocumentosPage) },
+      { path: 'prediccion', element: lazyEl(PrediccionPage) },
       { path: 'red', element: lazyEl(RedPage) },
       { path: 'capacitacion', element: lazyEl(CapacitacionPage) },
       { path: 'capacitacion/publicar', element: lazyEl(PublicarPage) },

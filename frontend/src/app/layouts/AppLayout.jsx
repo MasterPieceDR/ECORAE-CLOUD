@@ -17,11 +17,13 @@ import { Icon } from '@/shared/ui/Icon';
 import { Logo } from '@/shared/ui/Logo';
 
 import { Avatar } from '@/shared/ui/Avatar';
+import { Mascota } from '@/features/auth/Mascota';
 
 import './AppLayout.css';
 
 
 
+const Guia = lazy(() => import('./Guia'));
 const AsistentePanel = lazy(() => import('@/features/asistente').then((m) => ({ default: m.AsistentePanel })));
 
 
@@ -48,6 +50,7 @@ const NAV = [
 
   { key: 'red', label: 'Red de flujo', corto: 'Red', icon: 'network', path: '/app/red', ver: (can) => can('RED.EJECUTAR_FLUJO') || can('GOBIERNO.DECIDIR') || can('AUDITORIA.CONSULTAR') },
 
+  { key: 'prediccion', label: 'Pronóstico', icon: 'network', path: '/app/prediccion' },
   { key: 'capacitacion', label: 'Capacitación', corto: 'Aprende', icon: 'play', path: '/app/capacitacion' },
 
   { key: 'auditoria', label: 'Auditoría', icon: 'history', path: '/app/auditoria', ver: (can) => can('AUDITORIA.CONSULTAR') },
@@ -75,6 +78,9 @@ export function AppLayout() {
   const outlet = useOutlet();
 
   const [asistente, setAsistente] = useState(false);
+
+  // La guía aparece cada vez que alguien inicia sesión (no en cada recarga de la misma sesión).
+  const [guia, setGuia] = useState(() => { try { return sessionStorage.getItem('eco-guia-pendiente') === '1'; } catch { return false; } });
 
   const [menu, setMenu] = useState(false);
 
@@ -132,7 +138,7 @@ export function AppLayout() {
 
             ['Operación', ['inicio', 'tareas', 'objetos', 'catalogo', 'documentos']],
 
-            ['Red y análisis', ['red']], ['Aprender', ['capacitacion']],
+            ['Red y análisis', ['red', 'prediccion']], ['Aprender', ['capacitacion']],
 
             ['Gobierno', ['usuarios', 'auditoria', 'bd']],
 
@@ -154,8 +160,9 @@ export function AppLayout() {
 
         </nav>
 
-        <div className="side__who"><b>{user.alias}</b><small>{nombreRol(rolPrincipal)}{user.roles[0]?.centro ? ` · ${user.roles[0].centro}` : ''}</small></div>
+        <div className="side__who">{user.foto_url ? <img className="avatar avatar--foto" src={user.foto_url} alt="" /> : <Avatar name={user.alias} />}<b>{user.alias}</b><small>{nombreRol(rolPrincipal)}{user.roles[0]?.centro ? ` · ${user.roles[0].centro}` : ''}</small></div>
 
+        <button className="side__logout" onClick={() => { setMenu(false); setGuia(true); }}>Volver a ver la guía</button>
         <button className="side__logout" onClick={() => logout().then(() => navigate('/'))}><Icon name="logout" /> Cerrar sesión</button>
 
       </aside>
@@ -180,9 +187,7 @@ export function AppLayout() {
 
           <ThemeSelect />
 
-          <button className="ask-btn" onClick={() => setAsistente(true)} aria-haspopup="dialog"><Icon name="bot" /><span>Asistente</span></button>
-
-          <Link to="/app/perfil" className="top__me" title={`${user.alias} · ${nombreRol(rolPrincipal)}`}><Avatar name={user.alias} /></Link>
+          <Link to="/app/perfil" className="top__me" title={`${user.alias} · ${nombreRol(rolPrincipal)}`}>{user.foto_url ? <img className="avatar avatar--foto" src={user.foto_url} alt="" /> : <Avatar name={user.alias} />}</Link>
 
         </header>
 
@@ -218,7 +223,9 @@ export function AppLayout() {
 
       </nav>
 
-      {asistente && <Suspense fallback={null}><AsistentePanel onClose={() => setAsistente(false)} /></Suspense>}
+      <button className="chat-lanzador" onClick={() => setAsistente(true)} aria-label="Abrir asistente Chispa"><Mascota estado="saludo" /></button>
+      {guia && <Suspense fallback={null}><Guia run={guia} setRun={setGuia} user={user} items={items} /></Suspense>}
+      {asistente && <Suspense fallback={null}><AsistentePanel user={user} ruta={pathname} onClose={() => setAsistente(false)} /></Suspense>}
 
     </div>
 

@@ -1,7 +1,9 @@
 // Punto único de datos de la app: todas las rutas de la API en un solo lugar.
-import { http, subirEvidencia, subirVideo, subirImagenModelo, token, ApiError, onSesionExpirada } from '../core/http.js';
+import { http, subirEvidencia, subirVideo, subirImagenModelo, subirFotoPerfil, token, ApiError, onSesionExpirada } from '../core/http.js';
 
 export const api = {
+  subirFotoPerfil,
+  seleccionarAvatar: (numero) => http.put('/auth/avatar', { numero }),
   // identidad
   login: (correo, password) => http.post('/auth/login', { correo, password }),
   registro: (datos) => http.post('/auth/registro', datos),
@@ -18,6 +20,7 @@ export const api = {
   reabrirModelo: (uid, motivo) => http.post(`/catalogo/modelos/${uid}/reabrir`, { motivo }),
   imagenModelo: (uid) => http.get(`/catalogo/modelos/${uid}/imagen`),
   subirImagenModelo,
+  prediccionReferencia: (filtros) => http.get('/prediccion/referencia', filtros),
   prediccion: (filtros) => http.get('/prediccion/recoleccion', filtros),
   serieDisponible: (serie, excluir) => http.get('/objetos/serie-disponible', { serie, excluir }),
   objetoPorSerie: (serie) => http.get(`/objetos/serie/${encodeURIComponent(serie)}`),

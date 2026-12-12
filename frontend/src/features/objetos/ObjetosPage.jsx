@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { api, desdeHace } from '@/shared/api';
 import { useAuth, useCatalogos } from '@/features/auth';
 import { useAsync } from '@/shared/hooks/useAsync';
+import { EquipoIlustracion } from '@/shared/ui/EquipoIlustracion';
 import { Icon } from '@/shared/ui/Icon';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { StateBadge } from '@/shared/ui/StateBadge';
@@ -26,6 +27,7 @@ export function ObjetosPage() {
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const [sel, setSel] = useState(new Set());
   const [dialogo, setDialogo] = useState(null);
+  const [vista, setVista] = useState('tabla');
   const set = (k) => (e) => { const p = new URLSearchParams(params); if (e.target.value) p.set(k, e.target.value); else p.delete(k); setParams(p, { replace: true }); };
   const objetos = (data?.objetos ?? []).filter((o) => !categoria || o.categoria === categoria || o.categoria_nombre === c.categorias.find((x) => x.codigo === categoria)?.nombre);
   const elegidos = objetos.filter((o) => sel.has(o.uid));
@@ -64,9 +66,10 @@ export function ObjetosPage() {
         )}
       </AnimatePresence>
 
+      <div className="seg" role="group" aria-label="Vista de equipos"><button aria-pressed={vista === 'tabla'} onClick={() => setVista('tabla')}>Tabla</button><button aria-pressed={vista === 'tarjetas'} onClick={() => setVista('tarjetas')}>Tarjetas</button></div>
       {error && <p className="error" role="alert">{error.message}</p>}
       {loading && !data ? <Skeleton h={320} /> : objetos.length === 0 ? <EmptyState title="No encontramos equipos" description="Prueba otros filtros o limpia la búsqueda para ver más resultados." /> : (
-        <div className="card devices tbl-wrap">
+        vista === 'tarjetas' ? <div className="equipos-grid">{objetos.map(o=><article className="card equipo-card" key={o.uid}><EquipoIlustracion categoria={o.categoria_nombre}/><label><input type="checkbox" checked={sel.has(o.uid)} onChange={()=>toggle(o.uid)}/> Seleccionar {o.codigo}</label><Link to={o.codigo}><b>{o.codigo}</b></Link><p>{o.categoria_nombre || 'Lote'} · {o.marca || 'Sin marca'}</p><StateBadge state={o.estado}/><p>{o.centro_actual || 'Sin centro'}</p></article>)}</div> : <div className="card devices tbl-wrap">
           <table>
             <thead><tr><th><span className="sr">Seleccionar</span></th><th>Código</th><th>Equipo</th><th>Serie</th><th>Ubicación</th><th>Estado</th><th><span className="sr">Abrir</span></th></tr></thead>
             <tbody>
@@ -74,7 +77,7 @@ export function ObjetosPage() {
                 <tr key={o.uid} data-sel={sel.has(o.uid)}>
                   <td><input type="checkbox" className="pick" aria-label={`Seleccionar ${o.codigo}`} checked={sel.has(o.uid)} onChange={() => toggle(o.uid)} /></td>
                   <td data-label="Código"><Link to={o.codigo}><b>{o.codigo}</b></Link>{o.tareas?.length > 0 && <StatusBadge tone="warning" label="Tarea" />}</td>
-                  <td data-label="Equipo">{o.tipo_objeto === 'LOTE' ? `Lote · ${o.miembros_vigentes} equipos` : o.categoria_nombre}<small>{o.marca ?? ''}{o.lote_codigo ? ` · en ${o.lote_codigo}` : ''}</small></td>
+                  <td data-label="Equipo"><span className="equipo-mini"><EquipoIlustracion categoria={o.categoria_nombre} /></span>{o.tipo_objeto === 'LOTE' ? `Lote · ${o.miembros_vigentes} equipos` : o.categoria_nombre}<small>{o.marca ?? ''}{o.lote_codigo ? ` · en ${o.lote_codigo}` : ''}</small></td>
                   <td data-label="Serie">{o.numero_serie ?? '—'}</td>
 
                   <td data-label="Ubicación">{o.centro_actual ? `${o.centro_actual}${o.ubicacion_actual && o.ubicacion_actual !== 'RAIZ' ? ` / ${o.ubicacion_actual}` : ''}` : o.transferencia_nodo_destino ? `→ ${o.transferencia_nodo_destino}` : '—'}<small>{desdeHace(o.ultimo_movimiento)}</small></td>

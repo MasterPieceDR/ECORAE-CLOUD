@@ -51,7 +51,7 @@ export function EditarSeleccion({ escenario, seleccion, resultado, onAplicado })
   const cn = resultado.nodos.find((x) => x.nodo === c);
   const oferta = resultado.virtuales.find((x) => x.origen === 's' && x.destino === c);
   const demanda = resultado.virtuales.find((x) => x.origen === c && x.destino === 't');
-  if (!cn && !oferta && !demanda) return <div className="det__edit"><p className="hint">Este nodo no tiene capacidad propia, oferta ni demanda: edita sus aristas.</p></div>;
+  if (!cn && !oferta && (!demanda || demanda.capacidad >= 9000)) return <div className="det__edit"><p>Este centro no tiene capacidad propia en el modelo. Ajusta directamente sus rutas conectadas:</p>{resultado.aristas.filter((e) => e.origen === c || e.destino === c).map((e) => <details key={`${e.origen}-${e.destino}`}><summary>{e.origen} → {e.destino}: {fmt(e.flujo)} / {fmt(e.capacidad)} por semana</summary><EditarSeleccion escenario={escenario} seleccion={{ tipo: 'arista', origen: e.origen, destino: e.destino }} resultado={resultado} onAplicado={onAplicado} /></details>)}</div>;
   return (
     <form key={k} className="det__edit" onSubmit={(ev) => {
       ev.preventDefault();
@@ -72,25 +72,34 @@ export function EditarSeleccion({ escenario, seleccion, resultado, onAplicado })
   );
 }
 
+const PLANTILLAS = [
+  { nombre: 'Tercer turno en laboratorio', descripcion: 'Evaluar un turno adicional para procesar más equipos.', sugerencia: 'Aumenta la capacidad de procesamiento del laboratorio y comprueba las rutas que lo alimentan.' },
+  { nombre: 'Cierre temporal de acopio', descripcion: 'Simular el cierre temporal de un centro de acopio.', sugerencia: 'Desactiva las rutas del centro cerrado y revisa posibles desvíos.' },
+  { nombre: 'Feria de recolección', descripcion: 'Evaluar una campaña puntual de recepción de equipos.', sugerencia: 'Aumenta la oferta del generador y la capacidad de las rutas de recolección.' },
+  { nombre: 'Aumento de demanda escolar', descripcion: 'Evaluar una mayor necesidad de equipos reacondicionados.', sugerencia: 'Aumenta la demanda del beneficiario escolar y revisa la capacidad del taller.' },
+  { nombre: 'Escenario personalizado', descripcion: '', sugerencia: 'Elige los cambios que quieras probar después de crear el borrador.' },
+];
 export function NuevoEscenario({ escenarios, base, onClose, onCreado }) {
   const [error, setError] = useState('');
-  const libre = (() => { for (let i = 5; i < 100; i += 1) if (!escenarios.some((e) => e.codigo === `E${i}`)) return `E${i}`; return ''; })();
-  const submit = async (ev) => {
-    const d = Object.fromEntries(new FormData(ev.currentTarget));
-    setError('');
-    try { const r = await api.crearEscenario(d); onCreado(r.codigo); } catch (e) { setError(e.message); }
+  const [paso, setPaso] = useState(1);
+  const [plantilla, setPlantilla] = useState(0);
+  const [nombre, setNombre] = useState(PLANTILLAS[0].nombre);
+  const [descripcion, setDescripcion] = useState(PLANTILLAS[0].descripcion);
+  const [hereda, setHereda] = useState(base);
+  const [busy, setBusy] = useState(false);
+  const libre = (() => { for (let i = 5; i < 10000; i += 1) if (!escenarios.some((e) => e.codigo === `E${i}`)) return `E${i}`; return ''; })();
+  const submit = async () => {
+    if (paso === 1) { if (nombre.trim().length < 3) { setError('Escribe un nombre de al menos tres caracteres.'); return; } setError(''); setPaso(2); return; }
+    setBusy(true); setError('');
+    try { const r = await api.crearEscenario({ codigo: libre, base: hereda, nombre: nombre.trim(), descripcion }); onCreado(r.codigo); } catch (e) { setError(e.message); setBusy(false); }
   };
-  return (
-    <Modal title="Nuevo escenario" onClose={onClose} onSubmit={submit}>
-      <p className="hint">Hereda todas las capacidades del escenario base. Después tocas un nodo o una arista y ajustas solo lo que cambia. Los escenarios del capítulo (E0–E4) no se modifican.</p>
-      <div className="two">
-        <label className="field">Código *<input name="codigo" required pattern="[A-Za-z][A-Za-z0-9_\-]{1,19}" defaultValue={libre} /></label>
-        <label className="field">Hereda de<select name="base" defaultValue={base}>{escenarios.map((e) => <option key={e.codigo} value={e.codigo}>{e.codigo} · {e.nombre}</option>)}</select></label>
-      </div>
-      <label className="field">Nombre *<input name="nombre" required minLength={3} maxLength={120} placeholder="Ej.: Tercer turno en el laboratorio" /></label>
-      <label className="field">Descripción<input name="descripcion" maxLength={500} placeholder="Qué quieres probar" /></label>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="actions-row"><button type="button" className="btn btn--ghost" onClick={onClose}>Cancelar</button><button className="btn btn--primary">Crear</button></div>
-    </Modal>
-  );
+  return <Modal title="Nuevo escenario" onClose={onClose} onSubmit={submit}>
+    {paso === 1 ? <><p>Paso 1 de 2 · Elige una idea y adapta sus datos.</p>
+      <label className="field">Plantilla<select value={plantilla} onChange={(e) => { const i = Number(e.target.value); setPlantilla(i); setNombre(PLANTILLAS[i].nombre); setDescripcion(PLANTILLAS[i].descripcion); }}>{PLANTILLAS.map((p, i) => <option key={p.nombre} value={i}>{p.nombre}</option>)}</select></label>
+      <label className="field">Nombre<input value={nombre} onChange={(e) => setNombre(e.target.value)} required minLength={3} maxLength={120} /></label>
+      <label className="field">Descripción<input value={descripcion} onChange={(e) => setDescripcion(e.target.value)} maxLength={500} /></label>
+      <label className="field">Partir del escenario<select value={hereda} onChange={(e) => setHereda(e.target.value)}>{escenarios.map((e) => <option key={e.codigo} value={e.codigo}>{e.codigo} · {e.nombre}</option>)}</select></label></> : <><p>Paso 2 de 2 · Vista previa</p><p><b>{nombre}</b> · Código automático: {libre}</p><p>{descripcion}</p><p>Parte de {hereda}. {PLANTILLAS[plantilla].sugerencia}</p><p>Al crear el borrador se heredan las capacidades; los ajustes sugeridos se aplican manualmente en el editor y se recalculan al guardarlos.</p></>}
+    {error && <p className="error" role="alert">{error}</p>}
+    <div className="actions-row"><button type="button" className="btn btn--ghost" onClick={paso === 1 ? onClose : () => setPaso(1)}>{paso === 1 ? 'Cancelar' : 'Volver'}</button><button className="btn btn--primary" disabled={busy || !libre}>{paso === 1 ? 'Ver vista previa' : busy ? 'Creando...' : 'Crear borrador'}</button></div>
+  </Modal>;
 }

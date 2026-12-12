@@ -105,3 +105,16 @@ export async function subirImagenModelo(uid, file, onProgress) {
   await put(firma.url, blob, firma.cabeceras, onProgress);
   return http.put(`/catalogo/modelos/${uid}/imagen`, { clave: firma.clave, sha256: await sha256(blob), mime: file.type, tamano: blob.size });
 }
+
+export async function subirFotoPerfil(file) {
+  if (!MIME_IMAGEN.includes(file.type) || file.size > 2 * 1024 * 1024) throw new ApiError('Elige una imagen JPG, PNG o WebP de hasta 2 MB.');
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const lado = Math.min(img.width, img.height), canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.min(lado, 512);
+  canvas.getContext('2d').drawImage(img, (img.width-lado)/2, (img.height-lado)/2, lado, lado, 0, 0, canvas.width, canvas.height);
+  img.close();
+  const blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new ApiError('No se pudo procesar la foto.')), 'image/webp', .88));
+  const firma = await http.post('/auth/foto/subida', {mime: blob.type, tamano: blob.size});
+  await put(firma.url, blob, firma.cabeceras);
+  await http.put('/auth/foto', {clave: firma.clave, mime: blob.type, tamano: blob.size, sha256: await sha256(blob)});
+}

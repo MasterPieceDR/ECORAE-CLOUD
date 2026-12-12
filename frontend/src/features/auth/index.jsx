@@ -38,6 +38,7 @@ export function AuthProvider({ children }) {
   const entrar = async (sesion) => {
     token.set(sesion.access_token);
     setCatalogos(await api.catalogos());
+    try { sessionStorage.setItem('eco-guia-pendiente', '1'); } catch { /* sin almacenamiento */ }
     setUser(sesion.usuario);
     return sesion.usuario;
   };

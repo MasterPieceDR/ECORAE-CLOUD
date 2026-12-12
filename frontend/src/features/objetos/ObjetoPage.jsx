@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { EquipoIlustracion } from '@/shared/ui/EquipoIlustracion';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { api, formatDate, formatKg, formatBytes, DOCUMENTO, ICONO_ACCION } from '@/shared/api';
@@ -14,6 +15,8 @@ import { FilasBD } from '@/features/verificacion';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Tabs } from '@/shared/ui/Tabs';
 import './objetos.css';
+
+const MapaRuta = lazy(() => import('./MapaRuta'));
 
 const PROPOSITO_POR_ROL = [['AUDITOR', 'AUDITORIA'], ['TECNICO_EVALUADOR', 'EVALUACION_TECNICA'], ['COMITE_ARQUITECTURA', 'AUDITORIA']];
 
@@ -36,7 +39,7 @@ export function ObjetoPage() {
       {avisos.map((a) => <p key={a.texto} className="note" data-tone={a.tipo}>{a.texto} {a.enlace && <Link to={`/app/objetos/${a.enlace}`}>Ver {a.enlace}</Link>}</p>)}
       <Tabs label="Ficha del equipo" value={tab} onChange={setTab} tabs={[
         { value: 'resumen', label: 'Resumen', content: <div className="detail__main">          <section className="card">
-            <h2 className="detail__h2">Ficha</h2>
+            <h2 className="detail__h2">Ficha</h2>{d && <div style={{maxWidth: 220}}><EquipoIlustracion categoria={d.categoria_nombre} /></div>}
             <dl className="facts">
               <div><dt>Organización de origen</dt><dd>{o.organizacion_origen_nombre}</dd></div>
               <div><dt>Registrado</dt><dd>{formatDate(o.registrado_en)}</dd></div>
@@ -69,6 +72,9 @@ export function ObjetoPage() {
 </div> },
         { value: 'linea', label: 'Línea de tiempo', content: <section className="card">
             <h2 className="detail__h2">Línea de trazabilidad {linea?.trazabilidad_completa && <span className="badge">Completa</span>}</h2>
+            <p className="hint">Recorrido por etapas registradas · la línea conecta eventos, no representa distancias geográficas.</p>
+            <Suspense fallback={<p>Cargando mapa…</p>}><MapaRuta centros={data.coordenadas_centros ?? []} pasos={linea?.pasos ?? []} /></Suspense>
+            <ol className="ruta-etapas" aria-label="Recorrido de trazabilidad">{(linea?.pasos ?? []).map((p,i)=><li key={`${p.paso}-${i}`}><b><StateName code={p.estado_destino} /></b><small>{p.centro || 'Centro no indicado'}</small><small>{formatDate(p.ocurrido_en)}</small></li>)}</ol>
             <ol className="timeline">
               {(linea?.pasos ?? []).map((p, i) => (
                 <motion.li key={`${p.paso}-${p.estado_destino}`} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * .04 }}>
