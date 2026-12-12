@@ -1,0 +1,32 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::BUCKET_EVIDENCIAS/*",
+        "arn:aws:s3:::BUCKET_CONTENIDOS/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:GetSecretValue"
+      ],
+      "Resource": [
+        "ARN_SECRETO_SERVICIOS",
+        "ARN_SECRETO_JWT"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "ses:SendEmail",
+      "Resource": "arn:aws:ses:REGION:ACCOUNT_ID:identity/REMITENTE_VERIFICADO"
+    }
+  ]
+}

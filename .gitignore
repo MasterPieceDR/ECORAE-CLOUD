@@ -11,6 +11,8 @@ venv/
 .env
 .env.*
 !.env.example
+!.env.*.example
+!**/.env.example
 *.pem
 token_prueba.txt
 probar_token.bat
@@ -24,3 +26,7 @@ datos_video.txt
 # Paquetes y parches antiguos (no forman parte del código)
 *.zip
 backend/wheels/
+
+.env.produccion
+.env.produccion.*
+!.env.produccion.example

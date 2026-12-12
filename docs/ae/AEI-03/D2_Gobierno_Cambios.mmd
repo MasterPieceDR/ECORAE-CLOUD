@@ -1,0 +1,19 @@
+%% D2 · Proceso de revisión y aprobación de cambios de arquitectura (AEI-03, Grupo 7)
+flowchart TB
+    A([Necesidad de cambio]) --> B["Paso 1 · Registrar solicitud de cambio (RFC)<br/>Solicitante: dominio afectado, OBJ/RA, riesgo"]
+    B --> C{"Paso 2 · Clasificar<br/>(Arquitecto)"}
+    C -- "Estándar: un dominio,<br/>sin impacto en seguridad ni costo" --> D["Aprobación delegada<br/>al responsable del dominio"]
+    C -- "Emergencia: falla o<br/>riesgo de seguridad" --> E["Aplicar corrección mínima<br/>y revisar en el ARB siguiente"]
+    C -- "Mayor: varios dominios,<br/>seguridad, datos o costo" --> F["Paso 3 · Revisión técnica<br/>impacto en principios PA, riesgos R-, KPI"]
+    F --> G{"Paso 4 · Decisión del ARB"}
+    G -- "Rechazar" --> H["Comunicar motivo<br/>al solicitante"]
+    G -- "Solicitar ajustes" --> B
+    G -- "Aprobar" --> I["Paso 5 · Registrar decisión<br/>ADR en docs/adr + matriz de riesgos"]
+    D --> I
+    E --> I
+    I --> J["Paso 6 · Implementar con IaC y Pull Request<br/>pruebas CP- y cfn-lint en verde"]
+    J --> K{"Paso 7 · ¿Pruebas y evidencia<br/>conformes?"}
+    K -- "No" --> F
+    K -- "Sí" --> L["Paso 8 · Desplegar y actualizar<br/>trazabilidad y KPI"]
+    L --> M([Retroalimentación al solicitante<br/>y lección aprendida])
+    H --> M

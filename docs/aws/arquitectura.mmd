@@ -1,0 +1,20 @@
+flowchart LR
+  U[Usuario] -->|HTTPS| CF[CloudFront]
+  CF -->|OAC| WEB[S3 frontend privado]
+  CF -->|/api/* HTTP :80 y cabecera secreta| EC2
+  subgraph VPC
+    subgraph Publica[Subred pública]
+      EC2[Una EC2: SG solo prefix list CloudFront, IMDSv2, sin SSH]
+    end
+    subgraph Datos[Subredes privadas de datos en dos AZ]
+      DB[(RDS PostgreSQL Single-AZ)]
+    end
+    EC2 -->|TLS 5432| DB
+    S3EP[Endpoint gateway S3]
+  end
+  U -->|URL prefirmada| S3[S3 evidencias y contenidos]
+  EC2 -->|Secrets Manager, SNS, SES, Logs por internet| AWS[Servicios AWS]
+  EC2 --> S3EP
+  CW[CloudWatch panel y alarmas] --> SNS[SNS alertas]
+  CT[CloudTrail] --> AUD[S3 auditoría]
+  B[Budgets] --> SNS
