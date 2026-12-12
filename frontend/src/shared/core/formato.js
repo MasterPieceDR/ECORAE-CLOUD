@@ -39,3 +39,17 @@ export const TIPO_NODO = {
   GENERADOR: 'Generador', ACOPIO: 'Acopio', EVALUACION: 'Evaluación', REACONDICIONAMIENTO: 'Reacondicionamiento',
   RECICLAJE: 'Reciclaje', DISPOSICION: 'Disposición', BENEFICIARIO: 'Beneficiario',
 };
+
+// Nombre amable para saludos: nombre real si existe; si no, el alias capitalizado
+// o, cuando el alias es una abreviatura corta (p. ej. "gen.universidad"), el nombre de la organización.
+const MINUSCULAS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e']);
+const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+export function nombreVisible(u) {
+  if (!u) return '';
+  if (u.nombre) return capital(String(u.nombre).trim().split(/\s+/)[0]);
+  const base = String(u.alias || '').split(/[._\-@\s]/)[0];
+  if (base.length > 3) return capital(base.toLowerCase());
+  const org = u.organizacion?.nombre?.replace(/\s*\(.*?\)\s*$/, '').trim();
+  if (org) return org.toLowerCase().split(/\s+/).map((p, i) => (i && MINUSCULAS.has(p) ? p : capital(p))).join(' ');
+  return capital(base.toLowerCase());
+}

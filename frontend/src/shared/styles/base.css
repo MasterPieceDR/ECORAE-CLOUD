@@ -167,3 +167,9 @@ select optgroup { background: var(--surface-2); color: var(--text); }
 
 .page-head { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px 24px; min-width: 0; }
 .page-head > div { min-width: 0; overflow-wrap: anywhere; }
+
+/* Pantalla de error de ruta (versión nueva publicada o fallo inesperado) */
+.error-ruta { min-height: 100svh; display: grid; place-content: center; gap: 14px; padding: 24px; text-align: center; max-width: 520px; margin: 0 auto; }
+.error-ruta h1 { font-size: clamp(24px, 5vw, 34px); }
+.error-ruta p { color: var(--muted); line-height: 1.5; }
+.error-ruta .actions-row { justify-content: center; }
