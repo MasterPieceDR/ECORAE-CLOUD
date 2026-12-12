@@ -278,7 +278,7 @@
     "DescubrimientoIdentidad": {
       "Type": "AWS::ServiceDiscovery::Service",
       "Properties": {
-        "Name": "identidad",
+        "Name": "identidad-srv",
         "NamespaceId": {
           "Ref": "Namespace"
         },
@@ -286,7 +286,7 @@
           "DnsRecords": [
             {
               "TTL": 10,
-              "Type": "A"
+              "Type": "SRV"
             }
           ],
           "RoutingPolicy": "MULTIVALUE"
@@ -497,7 +497,8 @@
                 "DescubrimientoIdentidad",
                 "Arn"
               ]
-            }
+            },
+            "Port": 8000
           }
         ],
         "DeploymentConfiguration": {
@@ -863,7 +864,7 @@
     "DescubrimientoInventario": {
       "Type": "AWS::ServiceDiscovery::Service",
       "Properties": {
-        "Name": "inventario",
+        "Name": "inventario-srv",
         "NamespaceId": {
           "Ref": "Namespace"
         },
@@ -871,7 +872,7 @@
           "DnsRecords": [
             {
               "TTL": 10,
-              "Type": "A"
+              "Type": "SRV"
             }
           ],
           "RoutingPolicy": "MULTIVALUE"
@@ -1092,7 +1093,8 @@
                 "DescubrimientoInventario",
                 "Arn"
               ]
-            }
+            },
+            "Port": 8000
           }
         ],
         "DeploymentConfiguration": {
@@ -1582,7 +1584,7 @@
     "DescubrimientoTrazabilidad": {
       "Type": "AWS::ServiceDiscovery::Service",
       "Properties": {
-        "Name": "trazabilidad",
+        "Name": "trazabilidad-srv",
         "NamespaceId": {
           "Ref": "Namespace"
         },
@@ -1590,7 +1592,7 @@
           "DnsRecords": [
             {
               "TTL": 10,
-              "Type": "A"
+              "Type": "SRV"
             }
           ],
           "RoutingPolicy": "MULTIVALUE"
@@ -1807,7 +1809,8 @@
                 "DescubrimientoTrazabilidad",
                 "Arn"
               ]
-            }
+            },
+            "Port": 8000
           }
         ],
         "DeploymentConfiguration": {
@@ -2108,7 +2111,7 @@
     "DescubrimientoAnalitica": {
       "Type": "AWS::ServiceDiscovery::Service",
       "Properties": {
-        "Name": "analitica",
+        "Name": "analitica-srv",
         "NamespaceId": {
           "Ref": "Namespace"
         },
@@ -2116,7 +2119,7 @@
           "DnsRecords": [
             {
               "TTL": 10,
-              "Type": "A"
+              "Type": "SRV"
             }
           ],
           "RoutingPolicy": "MULTIVALUE"
@@ -2327,7 +2330,8 @@
                 "DescubrimientoAnalitica",
                 "Arn"
               ]
-            }
+            },
+            "Port": 8000
           }
         ],
         "DeploymentConfiguration": {
