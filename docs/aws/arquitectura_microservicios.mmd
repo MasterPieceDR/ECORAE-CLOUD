@@ -1,0 +1,21 @@
+flowchart LR
+    U[Navegador] --> CF[CloudFront]
+    CF -->|SPA| S3W[S3 frontend]
+    CF -->|/api/* HTTPS| AG[HTTP API Gateway]
+    AG --> VL[VPC Link]
+    VL --> CM[Cloud Map]
+    CM --> I[Identidad Fargate]
+    CM --> V[Inventario Fargate]
+    CM --> T[Trazabilidad Fargate]
+    CM --> A[Analítica Fargate]
+    V -->|outbox transaccional| DB
+    V -->|publica evento y request_id| SNS
+    SNS --> SQ[SQS trazabilidad]
+    SQ -->|long polling e idempotencia| T
+    SQ -->|3 recepciones fallidas| DLQ[SQS DLQ]
+    DLQ --> AL[Alarma CloudWatch]
+    I & V & T & A --> DB[(PostgreSQL RDS)]
+    V & T --> B[S3 evidencias y contenidos]
+    SNS[SNS transferencias]
+    I & V & T & A --> CW[CloudWatch Logs]
+    I & V & T & A --> SEC[Secrets Manager]

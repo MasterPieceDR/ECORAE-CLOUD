@@ -3,6 +3,19 @@
 Duración máxima: **5:00**. Participan los tres integrantes y cada uno explica su aporte. Grabar con la aplicación
 desplegada y funcionando (enunciado: «no es suficiente mostrar capturas; se debe demostrar su funcionamiento»).
 
+## Clips de pantalla ya grabados (sin audio, en `Descargas`)
+
+| Clip | Bloque | Quién pone la voz |
+|---|---|---|
+| `01_arquitectura_cloudformation.gif` | 0:00 arquitectura (stacks de CloudFormation) | Nicolás |
+| `02_app_demo.gif` | 0:40 demostración funcional (pendiente: requiere iniciar sesión en la app) | Eithan |
+| `03_datos_rds_s3_sns.gif` | 2:10 RDS, bucket de evidencias y SNS | Diego |
+| `04_seguridad_iam_ec2.gif` | 3:10 grupos IAM, políticas, rol de EC2 y Security Group | Nicolás |
+| `05_observabilidad_cloudwatch_cloudtrail.gif` | 4:10 panel y alarmas de CloudWatch, CloudTrail y Trusted Advisor | Eithan |
+
+En Clipchamp: importar los GIF, alargar cada uno hasta el tiempo de su bloque, poner encima la cámara de quien habla
+(recuadro en una esquina) y **tapar con un rectángulo el número de cuenta** que aparece arriba a la derecha.
+
 ## Antes de grabar (10 minutos)
 
 1. Consola de AWS en la cuenta del despliegue, región **Ohio (us-east-2)**. Pestañas abiertas en este orden:

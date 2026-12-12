@@ -67,7 +67,10 @@ services:
     depends_on: { api: { condition: service_healthy } }
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_N8N_WEBHOOK_URL: ${VITE_N8N_WEBHOOK_URL:-}
     ports: ["8080:80"]
     depends_on: { api: { condition: service_healthy } }
 
