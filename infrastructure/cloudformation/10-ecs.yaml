@@ -1,0 +1,3001 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "EcoRAEE ECS Fargate, HTTP API y Cloud Map sin NAT",
+  "Parameters": {
+    "Prefijo": {
+      "Type": "String",
+      "Default": "ecoraee"
+    },
+    "VpcId": {
+      "Type": "AWS::EC2::VPC::Id"
+    },
+    "Subredes": {
+      "Type": "List<AWS::EC2::Subnet::Id>"
+    },
+    "SecretoJWT": {
+      "Type": "String"
+    },
+    "SecretoOrigen": {
+      "Type": "String"
+    },
+    "BucketEvidencias": {
+      "Type": "String"
+    },
+    "BucketContenidos": {
+      "Type": "String"
+    },
+    "TagImagen": {
+      "Type": "String",
+      "Default": "latest"
+    },
+    "OrigenCORS": {
+      "Type": "String"
+    },
+    "CorreoRemitente": {
+      "Type": "String"
+    },
+    "SecretoBDIdentidad": {
+      "Type": "String",
+      "Description": "ARN secreto exclusivo de Identidad; JSON host, port, dbname, username, password"
+    },
+    "SecretoBDInventario": {
+      "Type": "String",
+      "Description": "ARN secreto exclusivo de Inventario; JSON host, port, dbname, username, password"
+    },
+    "SecretoBDTrazabilidad": {
+      "Type": "String",
+      "Description": "ARN secreto exclusivo de Trazabilidad; JSON host, port, dbname, username, password"
+    },
+    "SecretoBDAnalitica": {
+      "Type": "String",
+      "Description": "ARN secreto exclusivo de Analitica; JSON host, port, dbname, username, password"
+    },
+    "GrupoSeguridadBD": {
+      "Type": "String",
+      "Default": "",
+      "Description": "ID del grupo de seguridad de RDS (salida DBSG de 02-seguridad). Si se indica, se permite 5432 solo desde las tareas ECS."
+    }
+  },
+  "Resources": {
+    "Cluster": {
+      "Type": "AWS::ECS::Cluster",
+      "Properties": {
+        "ClusterName": {
+          "Fn::Sub": "${Prefijo}"
+        }
+      }
+    },
+    "Namespace": {
+      "Type": "AWS::ServiceDiscovery::PrivateDnsNamespace",
+      "Properties": {
+        "Name": "ecoraee.internal",
+        "Vpc": {
+          "Ref": "VpcId"
+        }
+      }
+    },
+    "SgLink": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "API Gateway VPC Link",
+        "VpcId": {
+          "Ref": "VpcId"
+        }
+      }
+    },
+    "SgTasks": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "ECS microservicios",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 8000,
+            "ToPort": 8000,
+            "SourceSecurityGroupId": {
+              "Ref": "SgLink"
+            }
+          }
+        ]
+      }
+    },
+    "SgInterno": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "SgTasks"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 8000,
+        "ToPort": 8000,
+        "SourceSecurityGroupId": {
+          "Ref": "SgTasks"
+        }
+      }
+    },
+    "Link": {
+      "Type": "AWS::ApiGatewayV2::VpcLink",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${Prefijo}-link"
+        },
+        "SubnetIds": {
+          "Ref": "Subredes"
+        },
+        "SecurityGroupIds": [
+          {
+            "Ref": "SgLink"
+          }
+        ]
+      }
+    },
+    "Api": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${Prefijo}-api"
+        },
+        "ProtocolType": "HTTP"
+      }
+    },
+    "Stage": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "StageName": "$default",
+        "AutoDeploy": true,
+        "DefaultRouteSettings": {
+          "ThrottlingBurstLimit": 100,
+          "ThrottlingRateLimit": 50
+        },
+        "AccessLogSettings": {
+          "DestinationArn": {
+            "Fn::GetAtt": [
+              "LogApi",
+              "Arn"
+            ]
+          },
+          "Format": "{\"requestId\":\"$context.requestId\",\"ip\":\"$context.identity.sourceIp\",\"metodo\":\"$context.httpMethod\",\"ruta\":\"$context.routeKey\",\"estado\":\"$context.status\",\"latencia\":\"$context.responseLatency\",\"error\":\"$context.integrationErrorMessage\"}"
+        }
+      }
+    },
+    "Ejecucion": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": [
+                  "ecs-tasks.amazonaws.com"
+                ]
+              },
+              "Action": [
+                "sts:AssumeRole"
+              ]
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyName": "secretos-inyectados",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "secretsmanager:GetSecretValue"
+                  ],
+                  "Resource": [
+                    {
+                      "Ref": "SecretoOrigen"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "LogIdentidad": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "${Prefijo}/ms-identidad"
+        },
+        "RetentionInDays": 14
+      }
+    },
+    "RolIdentidad": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": [
+                  "ecs-tasks.amazonaws.com"
+                ]
+              },
+              "Action": [
+                "sts:AssumeRole"
+              ]
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "acceso-dominio",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "secretsmanager:GetSecretValue"
+                  ],
+                  "Resource": [
+                    {
+                      "Ref": "SecretoBDIdentidad"
+                    },
+                    {
+                      "Ref": "SecretoJWT"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ses:SendEmail",
+                    "ses:SendRawEmail"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${CorreoRemitente}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "DescubrimientoIdentidad": {
+      "Type": "AWS::ServiceDiscovery::Service",
+      "Properties": {
+        "Name": "identidad",
+        "NamespaceId": {
+          "Ref": "Namespace"
+        },
+        "DnsConfig": {
+          "DnsRecords": [
+            {
+              "TTL": 10,
+              "Type": "A"
+            }
+          ],
+          "RoutingPolicy": "MULTIVALUE"
+        },
+        "HealthCheckCustomConfig": {
+          "FailureThreshold": 1
+        }
+      }
+    },
+    "TaskIdentidad": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${Prefijo}-identidad"
+        },
+        "Cpu": "256",
+        "Memory": "512",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "Ejecucion",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "RolIdentidad",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "identidad",
+            "Image": {
+              "Fn::Sub": "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/${Prefijo}/ms-identidad:${TagImagen}"
+            },
+            "Essential": true,
+            "PortMappings": [
+              {
+                "ContainerPort": 8000,
+                "Protocol": "tcp"
+              }
+            ],
+            "Environment": [
+              {
+                "Name": "ENTORNO",
+                "Value": "produccion"
+              },
+              {
+                "Name": "DB_SECRET_ARN",
+                "Value": {
+                  "Ref": "SecretoBDIdentidad"
+                }
+              },
+              {
+                "Name": "JWT_SECRET_ARN",
+                "Value": {
+                  "Ref": "SecretoJWT"
+                }
+              },
+              {
+                "Name": "DB_SSL",
+                "Value": "true"
+              },
+              {
+                "Name": "AUTH_MODO",
+                "Value": "local"
+              },
+              {
+                "Name": "DEMO",
+                "Value": "false"
+              },
+              {
+                "Name": "ALMACEN_MODO",
+                "Value": "s3"
+              },
+              {
+                "Name": "BUCKET_EVIDENCIAS",
+                "Value": {
+                  "Ref": "BucketEvidencias"
+                }
+              },
+              {
+                "Name": "BUCKET_CONTENIDOS",
+                "Value": {
+                  "Ref": "BucketContenidos"
+                }
+              },
+              {
+                "Name": "CORS_ORIGENES",
+                "Value": {
+                  "Ref": "OrigenCORS"
+                }
+              },
+              {
+                "Name": "CORREO_MODO",
+                "Value": "ses"
+              },
+              {
+                "Name": "CORREO_REMITENTE",
+                "Value": {
+                  "Ref": "CorreoRemitente"
+                }
+              },
+              {
+                "Name": "AWS_REGION",
+                "Value": {
+                  "Ref": "AWS::Region"
+                }
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "ORIGIN_SECRET",
+                "ValueFrom": {
+                  "Ref": "SecretoOrigen"
+                }
+              }
+            ],
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "LogIdentidad"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "identidad"
+              }
+            },
+            "ReadonlyRootFilesystem": true,
+            "MountPoints": [
+              {
+                "SourceVolume": "tmp",
+                "ContainerPath": "/tmp"
+              },
+              {
+                "SourceVolume": "almacen",
+                "ContainerPath": "/app/almacen"
+              }
+            ],
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "python",
+                "-c",
+                "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/v1/salud',timeout=3)"
+              ],
+              "Interval": 30,
+              "Timeout": 5,
+              "Retries": 3,
+              "StartPeriod": 30
+            }
+          }
+        ],
+        "RuntimePlatform": {
+          "OperatingSystemFamily": "LINUX",
+          "CpuArchitecture": "X86_64"
+        },
+        "Volumes": [
+          {
+            "Name": "tmp"
+          },
+          {
+            "Name": "almacen"
+          }
+        ]
+      }
+    },
+    "ServicioIdentidad": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Ref": "Cluster"
+        },
+        "ServiceName": {
+          "Fn::Sub": "${Prefijo}-identidad"
+        },
+        "TaskDefinition": {
+          "Ref": "TaskIdentidad"
+        },
+        "DesiredCount": 1,
+        "LaunchType": "FARGATE",
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "ENABLED",
+            "SecurityGroups": [
+              {
+                "Ref": "SgTasks"
+              }
+            ],
+            "Subnets": {
+              "Ref": "Subredes"
+            }
+          }
+        },
+        "ServiceRegistries": [
+          {
+            "RegistryArn": {
+              "Fn::GetAtt": [
+                "DescubrimientoIdentidad",
+                "Arn"
+              ]
+            }
+          }
+        ],
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MinimumHealthyPercent": 100,
+          "MaximumPercent": 200
+        },
+        "PropagateTags": "SERVICE"
+      }
+    },
+    "IntegracionIdentidad": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "DescubrimientoIdentidad",
+            "Arn"
+          ]
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "Link"
+        },
+        "PayloadFormatVersion": "1.0"
+      }
+    },
+    "RutaIdentidad0Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/auth",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaIdentidad0Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/auth/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaIdentidad1Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/auditoria",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaIdentidad1Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/auditoria/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaIdentidad2Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/gobierno",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaIdentidad2Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/gobierno/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaIdentidad3Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/usuarios",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaIdentidad3Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/usuarios/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaIdentidad4Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/solicitudes-rol",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaIdentidad4Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/solicitudes-rol/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "EscalaIdentidad": {
+      "Type": "AWS::ApplicationAutoScaling::ScalableTarget",
+      "Properties": {
+        "MaxCapacity": 2,
+        "MinCapacity": 1,
+        "ResourceId": {
+          "Fn::Join": [
+            "/",
+            [
+              "service",
+              {
+                "Ref": "Cluster"
+              },
+              {
+                "Fn::GetAtt": [
+                  "ServicioIdentidad",
+                  "Name"
+                ]
+              }
+            ]
+          ]
+        },
+        "RoleARN": {
+          "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/ecs.application-autoscaling.amazonaws.com/AWSServiceRoleForApplicationAutoScaling_ECSService"
+        },
+        "ScalableDimension": "ecs:service:DesiredCount",
+        "ServiceNamespace": "ecs"
+      }
+    },
+    "PoliticaIdentidad": {
+      "Type": "AWS::ApplicationAutoScaling::ScalingPolicy",
+      "Properties": {
+        "PolicyName": {
+          "Fn::Sub": "${Prefijo}-cpu-identidad"
+        },
+        "PolicyType": "TargetTrackingScaling",
+        "ScalingTargetId": {
+          "Ref": "EscalaIdentidad"
+        },
+        "TargetTrackingScalingPolicyConfiguration": {
+          "PredefinedMetricSpecification": {
+            "PredefinedMetricType": "ECSServiceAverageCPUUtilization"
+          },
+          "TargetValue": 65.0,
+          "ScaleInCooldown": 120,
+          "ScaleOutCooldown": 60
+        }
+      }
+    },
+    "LogInventario": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "${Prefijo}/ms-inventario"
+        },
+        "RetentionInDays": 14
+      }
+    },
+    "RolInventario": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": [
+                  "ecs-tasks.amazonaws.com"
+                ]
+              },
+              "Action": [
+                "sts:AssumeRole"
+              ]
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "acceso-dominio",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "secretsmanager:GetSecretValue"
+                  ],
+                  "Resource": [
+                    {
+                      "Ref": "SecretoBDInventario"
+                    },
+                    {
+                      "Ref": "SecretoJWT"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:PutObject",
+                    "s3:DeleteObject"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::${BucketEvidencias}/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::${BucketContenidos}/*"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "sns:Publish"
+                  ],
+                  "Resource": {
+                    "Ref": "TemaTransferencias"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "DescubrimientoInventario": {
+      "Type": "AWS::ServiceDiscovery::Service",
+      "Properties": {
+        "Name": "inventario",
+        "NamespaceId": {
+          "Ref": "Namespace"
+        },
+        "DnsConfig": {
+          "DnsRecords": [
+            {
+              "TTL": 10,
+              "Type": "A"
+            }
+          ],
+          "RoutingPolicy": "MULTIVALUE"
+        },
+        "HealthCheckCustomConfig": {
+          "FailureThreshold": 1
+        }
+      }
+    },
+    "TaskInventario": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${Prefijo}-inventario"
+        },
+        "Cpu": "256",
+        "Memory": "512",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "Ejecucion",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "RolInventario",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "inventario",
+            "Image": {
+              "Fn::Sub": "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/${Prefijo}/ms-inventario:${TagImagen}"
+            },
+            "Essential": true,
+            "PortMappings": [
+              {
+                "ContainerPort": 8000,
+                "Protocol": "tcp"
+              }
+            ],
+            "Environment": [
+              {
+                "Name": "ENTORNO",
+                "Value": "produccion"
+              },
+              {
+                "Name": "DB_SECRET_ARN",
+                "Value": {
+                  "Ref": "SecretoBDInventario"
+                }
+              },
+              {
+                "Name": "JWT_SECRET_ARN",
+                "Value": {
+                  "Ref": "SecretoJWT"
+                }
+              },
+              {
+                "Name": "DB_SSL",
+                "Value": "true"
+              },
+              {
+                "Name": "AUTH_MODO",
+                "Value": "local"
+              },
+              {
+                "Name": "DEMO",
+                "Value": "false"
+              },
+              {
+                "Name": "ALMACEN_MODO",
+                "Value": "s3"
+              },
+              {
+                "Name": "BUCKET_EVIDENCIAS",
+                "Value": {
+                  "Ref": "BucketEvidencias"
+                }
+              },
+              {
+                "Name": "BUCKET_CONTENIDOS",
+                "Value": {
+                  "Ref": "BucketContenidos"
+                }
+              },
+              {
+                "Name": "CORS_ORIGENES",
+                "Value": {
+                  "Ref": "OrigenCORS"
+                }
+              },
+              {
+                "Name": "CORREO_MODO",
+                "Value": "ses"
+              },
+              {
+                "Name": "CORREO_REMITENTE",
+                "Value": {
+                  "Ref": "CorreoRemitente"
+                }
+              },
+              {
+                "Name": "AWS_REGION",
+                "Value": {
+                  "Ref": "AWS::Region"
+                }
+              },
+              {
+                "Name": "MS_OUTBOX_ENABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "MS_TOPIC_ARN",
+                "Value": {
+                  "Ref": "TemaTransferencias"
+                }
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "ORIGIN_SECRET",
+                "ValueFrom": {
+                  "Ref": "SecretoOrigen"
+                }
+              }
+            ],
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "LogInventario"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "inventario"
+              }
+            },
+            "ReadonlyRootFilesystem": true,
+            "MountPoints": [
+              {
+                "SourceVolume": "tmp",
+                "ContainerPath": "/tmp"
+              },
+              {
+                "SourceVolume": "almacen",
+                "ContainerPath": "/app/almacen"
+              }
+            ],
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "python",
+                "-c",
+                "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/v1/salud',timeout=3)"
+              ],
+              "Interval": 30,
+              "Timeout": 5,
+              "Retries": 3,
+              "StartPeriod": 30
+            }
+          }
+        ],
+        "RuntimePlatform": {
+          "OperatingSystemFamily": "LINUX",
+          "CpuArchitecture": "X86_64"
+        },
+        "Volumes": [
+          {
+            "Name": "tmp"
+          },
+          {
+            "Name": "almacen"
+          }
+        ]
+      }
+    },
+    "ServicioInventario": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Ref": "Cluster"
+        },
+        "ServiceName": {
+          "Fn::Sub": "${Prefijo}-inventario"
+        },
+        "TaskDefinition": {
+          "Ref": "TaskInventario"
+        },
+        "DesiredCount": 1,
+        "LaunchType": "FARGATE",
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "ENABLED",
+            "SecurityGroups": [
+              {
+                "Ref": "SgTasks"
+              }
+            ],
+            "Subnets": {
+              "Ref": "Subredes"
+            }
+          }
+        },
+        "ServiceRegistries": [
+          {
+            "RegistryArn": {
+              "Fn::GetAtt": [
+                "DescubrimientoInventario",
+                "Arn"
+              ]
+            }
+          }
+        ],
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MinimumHealthyPercent": 100,
+          "MaximumPercent": 200
+        },
+        "PropagateTags": "SERVICE"
+      }
+    },
+    "IntegracionInventario": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "DescubrimientoInventario",
+            "Arn"
+          ]
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "Link"
+        },
+        "PayloadFormatVersion": "1.0"
+      }
+    },
+    "RutaInventario0Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/objetos",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario0Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/objetos/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario1Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/tareas",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario1Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/tareas/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario2Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/lotes",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario2Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/lotes/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario3Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/catalogo",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario3Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/catalogo/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario4Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/catalogos",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario4Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/catalogos/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario5Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/glosario",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario5Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/glosario/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario6Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/documentos",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario6Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/documentos/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario7Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/salud",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaInventario7Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/salud/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "EscalaInventario": {
+      "Type": "AWS::ApplicationAutoScaling::ScalableTarget",
+      "Properties": {
+        "MaxCapacity": 2,
+        "MinCapacity": 1,
+        "ResourceId": {
+          "Fn::Join": [
+            "/",
+            [
+              "service",
+              {
+                "Ref": "Cluster"
+              },
+              {
+                "Fn::GetAtt": [
+                  "ServicioInventario",
+                  "Name"
+                ]
+              }
+            ]
+          ]
+        },
+        "RoleARN": {
+          "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/ecs.application-autoscaling.amazonaws.com/AWSServiceRoleForApplicationAutoScaling_ECSService"
+        },
+        "ScalableDimension": "ecs:service:DesiredCount",
+        "ServiceNamespace": "ecs"
+      }
+    },
+    "PoliticaInventario": {
+      "Type": "AWS::ApplicationAutoScaling::ScalingPolicy",
+      "Properties": {
+        "PolicyName": {
+          "Fn::Sub": "${Prefijo}-cpu-inventario"
+        },
+        "PolicyType": "TargetTrackingScaling",
+        "ScalingTargetId": {
+          "Ref": "EscalaInventario"
+        },
+        "TargetTrackingScalingPolicyConfiguration": {
+          "PredefinedMetricSpecification": {
+            "PredefinedMetricType": "ECSServiceAverageCPUUtilization"
+          },
+          "TargetValue": 65.0,
+          "ScaleInCooldown": 120,
+          "ScaleOutCooldown": 60
+        }
+      }
+    },
+    "LogTrazabilidad": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "${Prefijo}/ms-trazabilidad"
+        },
+        "RetentionInDays": 14
+      }
+    },
+    "RolTrazabilidad": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": [
+                  "ecs-tasks.amazonaws.com"
+                ]
+              },
+              "Action": [
+                "sts:AssumeRole"
+              ]
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "acceso-dominio",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "secretsmanager:GetSecretValue"
+                  ],
+                  "Resource": [
+                    {
+                      "Ref": "SecretoBDTrazabilidad"
+                    },
+                    {
+                      "Ref": "SecretoJWT"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:PutObject",
+                    "s3:DeleteObject"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::${BucketEvidencias}/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::${BucketContenidos}/*"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "sqs:ReceiveMessage",
+                    "sqs:DeleteMessage"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "ColaTrazabilidad",
+                      "Arn"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "DescubrimientoTrazabilidad": {
+      "Type": "AWS::ServiceDiscovery::Service",
+      "Properties": {
+        "Name": "trazabilidad",
+        "NamespaceId": {
+          "Ref": "Namespace"
+        },
+        "DnsConfig": {
+          "DnsRecords": [
+            {
+              "TTL": 10,
+              "Type": "A"
+            }
+          ],
+          "RoutingPolicy": "MULTIVALUE"
+        },
+        "HealthCheckCustomConfig": {
+          "FailureThreshold": 1
+        }
+      }
+    },
+    "TaskTrazabilidad": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${Prefijo}-trazabilidad"
+        },
+        "Cpu": "256",
+        "Memory": "512",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "Ejecucion",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "RolTrazabilidad",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "trazabilidad",
+            "Image": {
+              "Fn::Sub": "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/${Prefijo}/ms-trazabilidad:${TagImagen}"
+            },
+            "Essential": true,
+            "PortMappings": [
+              {
+                "ContainerPort": 8000,
+                "Protocol": "tcp"
+              }
+            ],
+            "Environment": [
+              {
+                "Name": "ENTORNO",
+                "Value": "produccion"
+              },
+              {
+                "Name": "DB_SECRET_ARN",
+                "Value": {
+                  "Ref": "SecretoBDTrazabilidad"
+                }
+              },
+              {
+                "Name": "JWT_SECRET_ARN",
+                "Value": {
+                  "Ref": "SecretoJWT"
+                }
+              },
+              {
+                "Name": "DB_SSL",
+                "Value": "true"
+              },
+              {
+                "Name": "AUTH_MODO",
+                "Value": "local"
+              },
+              {
+                "Name": "DEMO",
+                "Value": "false"
+              },
+              {
+                "Name": "ALMACEN_MODO",
+                "Value": "s3"
+              },
+              {
+                "Name": "BUCKET_EVIDENCIAS",
+                "Value": {
+                  "Ref": "BucketEvidencias"
+                }
+              },
+              {
+                "Name": "BUCKET_CONTENIDOS",
+                "Value": {
+                  "Ref": "BucketContenidos"
+                }
+              },
+              {
+                "Name": "CORS_ORIGENES",
+                "Value": {
+                  "Ref": "OrigenCORS"
+                }
+              },
+              {
+                "Name": "CORREO_MODO",
+                "Value": "ses"
+              },
+              {
+                "Name": "CORREO_REMITENTE",
+                "Value": {
+                  "Ref": "CorreoRemitente"
+                }
+              },
+              {
+                "Name": "AWS_REGION",
+                "Value": {
+                  "Ref": "AWS::Region"
+                }
+              },
+              {
+                "Name": "MS_QUEUE_URL",
+                "Value": {
+                  "Ref": "ColaTrazabilidad"
+                }
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "ORIGIN_SECRET",
+                "ValueFrom": {
+                  "Ref": "SecretoOrigen"
+                }
+              }
+            ],
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "LogTrazabilidad"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "trazabilidad"
+              }
+            },
+            "ReadonlyRootFilesystem": true,
+            "MountPoints": [
+              {
+                "SourceVolume": "tmp",
+                "ContainerPath": "/tmp"
+              },
+              {
+                "SourceVolume": "almacen",
+                "ContainerPath": "/app/almacen"
+              }
+            ],
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "python",
+                "-c",
+                "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/v1/salud',timeout=3)"
+              ],
+              "Interval": 30,
+              "Timeout": 5,
+              "Retries": 3,
+              "StartPeriod": 30
+            }
+          }
+        ],
+        "RuntimePlatform": {
+          "OperatingSystemFamily": "LINUX",
+          "CpuArchitecture": "X86_64"
+        },
+        "Volumes": [
+          {
+            "Name": "tmp"
+          },
+          {
+            "Name": "almacen"
+          }
+        ]
+      }
+    },
+    "ServicioTrazabilidad": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Ref": "Cluster"
+        },
+        "ServiceName": {
+          "Fn::Sub": "${Prefijo}-trazabilidad"
+        },
+        "TaskDefinition": {
+          "Ref": "TaskTrazabilidad"
+        },
+        "DesiredCount": 1,
+        "LaunchType": "FARGATE",
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "ENABLED",
+            "SecurityGroups": [
+              {
+                "Ref": "SgTasks"
+              }
+            ],
+            "Subnets": {
+              "Ref": "Subredes"
+            }
+          }
+        },
+        "ServiceRegistries": [
+          {
+            "RegistryArn": {
+              "Fn::GetAtt": [
+                "DescubrimientoTrazabilidad",
+                "Arn"
+              ]
+            }
+          }
+        ],
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MinimumHealthyPercent": 100,
+          "MaximumPercent": 200
+        },
+        "PropagateTags": "SERVICE"
+      }
+    },
+    "IntegracionTrazabilidad": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "DescubrimientoTrazabilidad",
+            "Arn"
+          ]
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "Link"
+        },
+        "PayloadFormatVersion": "1.0"
+      }
+    },
+    "RutaTrazabilidad0Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/evidencias",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionTrazabilidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaTrazabilidad0Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/evidencias/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionTrazabilidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaTrazabilidad1Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/verificacion",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionTrazabilidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaTrazabilidad1Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/verificacion/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionTrazabilidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaTrazabilidad2Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/almacen",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionTrazabilidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaTrazabilidad2Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/almacen/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionTrazabilidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaTrazabilidad3Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/capacitacion",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionTrazabilidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaTrazabilidad3Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/capacitacion/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionTrazabilidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "EscalaTrazabilidad": {
+      "Type": "AWS::ApplicationAutoScaling::ScalableTarget",
+      "Properties": {
+        "MaxCapacity": 2,
+        "MinCapacity": 1,
+        "ResourceId": {
+          "Fn::Join": [
+            "/",
+            [
+              "service",
+              {
+                "Ref": "Cluster"
+              },
+              {
+                "Fn::GetAtt": [
+                  "ServicioTrazabilidad",
+                  "Name"
+                ]
+              }
+            ]
+          ]
+        },
+        "RoleARN": {
+          "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/ecs.application-autoscaling.amazonaws.com/AWSServiceRoleForApplicationAutoScaling_ECSService"
+        },
+        "ScalableDimension": "ecs:service:DesiredCount",
+        "ServiceNamespace": "ecs"
+      }
+    },
+    "PoliticaTrazabilidad": {
+      "Type": "AWS::ApplicationAutoScaling::ScalingPolicy",
+      "Properties": {
+        "PolicyName": {
+          "Fn::Sub": "${Prefijo}-cpu-trazabilidad"
+        },
+        "PolicyType": "TargetTrackingScaling",
+        "ScalingTargetId": {
+          "Ref": "EscalaTrazabilidad"
+        },
+        "TargetTrackingScalingPolicyConfiguration": {
+          "PredefinedMetricSpecification": {
+            "PredefinedMetricType": "ECSServiceAverageCPUUtilization"
+          },
+          "TargetValue": 65.0,
+          "ScaleInCooldown": 120,
+          "ScaleOutCooldown": 60
+        }
+      }
+    },
+    "LogAnalitica": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "${Prefijo}/ms-analitica"
+        },
+        "RetentionInDays": 14
+      }
+    },
+    "RolAnalitica": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": [
+                  "ecs-tasks.amazonaws.com"
+                ]
+              },
+              "Action": [
+                "sts:AssumeRole"
+              ]
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "acceso-dominio",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "secretsmanager:GetSecretValue"
+                  ],
+                  "Resource": [
+                    {
+                      "Ref": "SecretoBDAnalitica"
+                    },
+                    {
+                      "Ref": "SecretoJWT"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "DescubrimientoAnalitica": {
+      "Type": "AWS::ServiceDiscovery::Service",
+      "Properties": {
+        "Name": "analitica",
+        "NamespaceId": {
+          "Ref": "Namespace"
+        },
+        "DnsConfig": {
+          "DnsRecords": [
+            {
+              "TTL": 10,
+              "Type": "A"
+            }
+          ],
+          "RoutingPolicy": "MULTIVALUE"
+        },
+        "HealthCheckCustomConfig": {
+          "FailureThreshold": 1
+        }
+      }
+    },
+    "TaskAnalitica": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${Prefijo}-analitica"
+        },
+        "Cpu": "256",
+        "Memory": "512",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "Ejecucion",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "RolAnalitica",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "analitica",
+            "Image": {
+              "Fn::Sub": "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/${Prefijo}/ms-analitica:${TagImagen}"
+            },
+            "Essential": true,
+            "PortMappings": [
+              {
+                "ContainerPort": 8000,
+                "Protocol": "tcp"
+              }
+            ],
+            "Environment": [
+              {
+                "Name": "ENTORNO",
+                "Value": "produccion"
+              },
+              {
+                "Name": "DB_SECRET_ARN",
+                "Value": {
+                  "Ref": "SecretoBDAnalitica"
+                }
+              },
+              {
+                "Name": "JWT_SECRET_ARN",
+                "Value": {
+                  "Ref": "SecretoJWT"
+                }
+              },
+              {
+                "Name": "DB_SSL",
+                "Value": "true"
+              },
+              {
+                "Name": "AUTH_MODO",
+                "Value": "local"
+              },
+              {
+                "Name": "DEMO",
+                "Value": "false"
+              },
+              {
+                "Name": "ALMACEN_MODO",
+                "Value": "s3"
+              },
+              {
+                "Name": "BUCKET_EVIDENCIAS",
+                "Value": {
+                  "Ref": "BucketEvidencias"
+                }
+              },
+              {
+                "Name": "BUCKET_CONTENIDOS",
+                "Value": {
+                  "Ref": "BucketContenidos"
+                }
+              },
+              {
+                "Name": "CORS_ORIGENES",
+                "Value": {
+                  "Ref": "OrigenCORS"
+                }
+              },
+              {
+                "Name": "CORREO_MODO",
+                "Value": "ses"
+              },
+              {
+                "Name": "CORREO_REMITENTE",
+                "Value": {
+                  "Ref": "CorreoRemitente"
+                }
+              },
+              {
+                "Name": "AWS_REGION",
+                "Value": {
+                  "Ref": "AWS::Region"
+                }
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "ORIGIN_SECRET",
+                "ValueFrom": {
+                  "Ref": "SecretoOrigen"
+                }
+              }
+            ],
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "LogAnalitica"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "analitica"
+              }
+            },
+            "ReadonlyRootFilesystem": true,
+            "MountPoints": [
+              {
+                "SourceVolume": "tmp",
+                "ContainerPath": "/tmp"
+              },
+              {
+                "SourceVolume": "almacen",
+                "ContainerPath": "/app/almacen"
+              }
+            ],
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "python",
+                "-c",
+                "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/v1/salud',timeout=3)"
+              ],
+              "Interval": 30,
+              "Timeout": 5,
+              "Retries": 3,
+              "StartPeriod": 30
+            }
+          }
+        ],
+        "RuntimePlatform": {
+          "OperatingSystemFamily": "LINUX",
+          "CpuArchitecture": "X86_64"
+        },
+        "Volumes": [
+          {
+            "Name": "tmp"
+          },
+          {
+            "Name": "almacen"
+          }
+        ]
+      }
+    },
+    "ServicioAnalitica": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Ref": "Cluster"
+        },
+        "ServiceName": {
+          "Fn::Sub": "${Prefijo}-analitica"
+        },
+        "TaskDefinition": {
+          "Ref": "TaskAnalitica"
+        },
+        "DesiredCount": 1,
+        "LaunchType": "FARGATE",
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "ENABLED",
+            "SecurityGroups": [
+              {
+                "Ref": "SgTasks"
+              }
+            ],
+            "Subnets": {
+              "Ref": "Subredes"
+            }
+          }
+        },
+        "ServiceRegistries": [
+          {
+            "RegistryArn": {
+              "Fn::GetAtt": [
+                "DescubrimientoAnalitica",
+                "Arn"
+              ]
+            }
+          }
+        ],
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MinimumHealthyPercent": 100,
+          "MaximumPercent": 200
+        },
+        "PropagateTags": "SERVICE"
+      }
+    },
+    "IntegracionAnalitica": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "DescubrimientoAnalitica",
+            "Arn"
+          ]
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "Link"
+        },
+        "PayloadFormatVersion": "1.0"
+      }
+    },
+    "RutaAnalitica0Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/red",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaAnalitica0Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/red/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaAnalitica1Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/prediccion",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaAnalitica1Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/prediccion/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaAnalitica2Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/tablero",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaAnalitica2Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/tablero/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaAnalitica3Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/indicadores",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaAnalitica3Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/indicadores/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaAnalitica4Base": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/asistente",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "RutaAnalitica4Proxy": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "ANY /api/v1/asistente/{proxy+}",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "IntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "EscalaAnalitica": {
+      "Type": "AWS::ApplicationAutoScaling::ScalableTarget",
+      "Properties": {
+        "MaxCapacity": 2,
+        "MinCapacity": 1,
+        "ResourceId": {
+          "Fn::Join": [
+            "/",
+            [
+              "service",
+              {
+                "Ref": "Cluster"
+              },
+              {
+                "Fn::GetAtt": [
+                  "ServicioAnalitica",
+                  "Name"
+                ]
+              }
+            ]
+          ]
+        },
+        "RoleARN": {
+          "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/ecs.application-autoscaling.amazonaws.com/AWSServiceRoleForApplicationAutoScaling_ECSService"
+        },
+        "ScalableDimension": "ecs:service:DesiredCount",
+        "ServiceNamespace": "ecs"
+      }
+    },
+    "PoliticaAnalitica": {
+      "Type": "AWS::ApplicationAutoScaling::ScalingPolicy",
+      "Properties": {
+        "PolicyName": {
+          "Fn::Sub": "${Prefijo}-cpu-analitica"
+        },
+        "PolicyType": "TargetTrackingScaling",
+        "ScalingTargetId": {
+          "Ref": "EscalaAnalitica"
+        },
+        "TargetTrackingScalingPolicyConfiguration": {
+          "PredefinedMetricSpecification": {
+            "PredefinedMetricType": "ECSServiceAverageCPUUtilization"
+          },
+          "TargetValue": 65.0,
+          "ScaleInCooldown": 120,
+          "ScaleOutCooldown": 60
+        }
+      }
+    },
+    "SaludIntegracionIdentidad": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "DescubrimientoIdentidad",
+            "Arn"
+          ]
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "Link"
+        },
+        "PayloadFormatVersion": "1.0",
+        "RequestParameters": {
+          "overwrite:path": "/api/v1/salud"
+        }
+      }
+    },
+    "SaludRutaIdentidad": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "GET /api/v1/identidad/salud",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "SaludIntegracionIdentidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "SaludIntegracionInventario": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "DescubrimientoInventario",
+            "Arn"
+          ]
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "Link"
+        },
+        "PayloadFormatVersion": "1.0",
+        "RequestParameters": {
+          "overwrite:path": "/api/v1/salud"
+        }
+      }
+    },
+    "SaludRutaInventario": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "GET /api/v1/inventario/salud",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "SaludIntegracionInventario"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "SaludIntegracionTrazabilidad": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "DescubrimientoTrazabilidad",
+            "Arn"
+          ]
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "Link"
+        },
+        "PayloadFormatVersion": "1.0",
+        "RequestParameters": {
+          "overwrite:path": "/api/v1/salud"
+        }
+      }
+    },
+    "SaludRutaTrazabilidad": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "GET /api/v1/trazabilidad/salud",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "SaludIntegracionTrazabilidad"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "SaludIntegracionAnalitica": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "DescubrimientoAnalitica",
+            "Arn"
+          ]
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "Link"
+        },
+        "PayloadFormatVersion": "1.0",
+        "RequestParameters": {
+          "overwrite:path": "/api/v1/salud"
+        }
+      }
+    },
+    "SaludRutaAnalitica": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "GET /api/v1/analitica/salud",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "SaludIntegracionAnalitica"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "TemaTransferencias": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+        "TopicName": {
+          "Fn::Sub": "${Prefijo}-transferencias"
+        }
+      }
+    },
+    "ColaDLQ": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "QueueName": {
+          "Fn::Sub": "${Prefijo}-trazabilidad-dlq"
+        },
+        "MessageRetentionPeriod": 1209600,
+        "SqsManagedSseEnabled": true
+      }
+    },
+    "ColaTrazabilidad": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "QueueName": {
+          "Fn::Sub": "${Prefijo}-trazabilidad"
+        },
+        "VisibilityTimeout": 60,
+        "RedrivePolicy": {
+          "deadLetterTargetArn": {
+            "Fn::GetAtt": [
+              "ColaDLQ",
+              "Arn"
+            ]
+          },
+          "maxReceiveCount": 3
+        },
+        "SqsManagedSseEnabled": true
+      }
+    },
+    "PermisoSNS": {
+      "Type": "AWS::SQS::QueuePolicy",
+      "Properties": {
+        "Queues": [
+          {
+            "Ref": "ColaTrazabilidad"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "sns.amazonaws.com"
+              },
+              "Action": "sqs:SendMessage",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "ColaTrazabilidad",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "ArnEquals": {
+                  "aws:SourceArn": {
+                    "Ref": "TemaTransferencias"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Suscripcion": {
+      "Type": "AWS::SNS::Subscription",
+      "Properties": {
+        "Protocol": "sqs",
+        "TopicArn": {
+          "Ref": "TemaTransferencias"
+        },
+        "Endpoint": {
+          "Fn::GetAtt": [
+            "ColaTrazabilidad",
+            "Arn"
+          ]
+        },
+        "RawMessageDelivery": true
+      }
+    },
+    "AlarmaDLQ": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmDescription": "Mensajes pendientes en DLQ de trazabilidad",
+        "Namespace": "AWS/SQS",
+        "MetricName": "ApproximateNumberOfMessagesVisible",
+        "Dimensions": [
+          {
+            "Name": "QueueName",
+            "Value": {
+              "Fn::GetAtt": [
+                "ColaDLQ",
+                "QueueName"
+              ]
+            }
+          }
+        ],
+        "Statistic": "Maximum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "LogApi": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "${Prefijo}/api-gateway"
+        },
+        "RetentionInDays": 14
+      }
+    },
+    "IngresoBDDesdeTareas": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Condition": "ConAccesoBD",
+      "Properties": {
+        "GroupId": {
+          "Ref": "GrupoSeguridadBD"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432,
+        "SourceSecurityGroupId": {
+          "Ref": "SgTasks"
+        },
+        "Description": "PostgreSQL solo desde los microservicios ECS"
+      }
+    }
+  },
+  "Outputs": {
+    "ApiDomain": {
+      "Value": {
+        "Fn::Sub": "${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+      }
+    },
+    "SecurityGroupTareas": {
+      "Description": "Autorizar este grupo en RDS para PostgreSQL",
+      "Value": {
+        "Ref": "SgTasks"
+      }
+    },
+    "RolEjecucionArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Ejecucion",
+          "Arn"
+        ]
+      }
+    },
+    "RolIdentidadArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "RolIdentidad",
+          "Arn"
+        ]
+      }
+    },
+    "RolInventarioArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "RolInventario",
+          "Arn"
+        ]
+      }
+    },
+    "RolTrazabilidadArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "RolTrazabilidad",
+          "Arn"
+        ]
+      }
+    },
+    "RolAnaliticaArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "RolAnalitica",
+          "Arn"
+        ]
+      }
+    },
+    "ApiUrl": {
+      "Value": {
+        "Fn::Sub": "https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+      }
+    }
+  },
+  "Conditions": {
+    "ConAccesoBD": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "GrupoSeguridadBD"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  }
+}
