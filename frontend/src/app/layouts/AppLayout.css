@@ -76,3 +76,15 @@
 @media (max-width: 480px) { .top { gap: 6px; padding-inline: 8px; } .search { padding-inline: 8px; } .top .theme-select select { max-width: 75px; font-size: 12px; } }
 
 @media (max-width: 900px) { .side { visibility: hidden; } .side--open { visibility: visible; } }
+
+.chat-lanzador { position:fixed; right:24px; bottom:24px; z-index:40; width:56px; height:56px; border:0; border-radius:50%; background:var(--primary); color:var(--on-primary); font-size:25px; cursor:pointer; box-shadow:0 8px 24px var(--shadow); }
+.chat-flotante { position:fixed; z-index:80; right:24px; bottom:90px; width:min(380px,calc(100vw - 32px)); max-height:70vh; display:flex; flex-direction:column; gap:16px; padding:20px; background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:18px; box-shadow:0 15px 50px #0004; }
+.chat-flotante header, .chat-flotante form { display:flex; justify-content:space-between; gap:8px; }
+.chat-flotante header button { border:0; background:none; color:var(--text); font-size:24px; cursor:pointer; }
+.chat-flotante input { min-width:0; flex:1; } .chat-mensajes { overflow:auto; min-height:100px; }
+@media(max-width:700px){.chat-lanzador{bottom:80px;right:16px}.chat-flotante{bottom:145px;right:16px}}
+
+.avatar--foto{object-fit:cover}.chat-lanzador{bottom:92px;width:58px;height:58px;padding:2px;background:var(--surface);border:1px solid var(--line)}.chat-lanzador .mascota{display:block}.side__who .avatar{margin-bottom:6px}@media(max-width:900px){.chat-lanzador{bottom:92px}}
+
+.guia-tooltip{width:min(390px,90vw);display:flex;gap:12px;padding:18px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 40px var(--shadow)}.guia-tooltip .mascota{width:80px;flex:none;align-self:start}.guia-tooltip p{margin:0 0 16px}.guia-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}.guia-actions button:not(.btn){border:0;background:transparent;color:var(--text);cursor:pointer}
+.guia-tooltip .guia-paso{margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
