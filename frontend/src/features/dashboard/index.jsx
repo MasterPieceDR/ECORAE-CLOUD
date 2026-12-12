@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, useCatalogos } from '@/features/auth';
 import { api, formatDate, DOCUMENTO } from '@/shared/api';
@@ -12,6 +12,7 @@ import { soloRolBase } from '@/features/usuarios/Solicitudes';
 const Grafico = lazy(() => import('@/shared/ui/Chart').then((m) => ({ default: m.Chart })));
 const Chart = (props) => <Suspense fallback={<Skeleton h={320} />}><Grafico {...props} /></Suspense>;
 import './dashboard.css';
+import { nombreVisible } from '@/shared/core/formato';
 const R = 62;
 const C = 2 * Math.PI * R;
 export function DashboardPage() {
@@ -26,15 +27,18 @@ export function DashboardPage() {
   const porEstado = Object.fromEntries((s?.por_estado ?? []).map((x) => [x.estado, x.n]));
   const navigate = useNavigate();
   const estados = c.estados.filter((e) => e.codigo !== 'DESAGRUPADO');
-  const barras = useMemo(() => ({ tooltip: { trigger: 'axis' }, grid: { left: 150, right: 25, top: 10, bottom: 25 }, xAxis: { type: 'value' }, yAxis: { type: 'category', data: estados.map((e) => e.nombre), axisLabel: { color: 'var(--muted)' } }, series: [{ type: 'bar', data: estados.map((e) => ({ value: porEstado[e.codigo] ?? 0, codigo: e.codigo })) }] }), [s, c]);
-  const dona = useMemo(() => ({ tooltip: { trigger: 'item' }, series: [{ type: 'pie', radius: ['45%', '70%'], data: (s?.por_clasificacion ?? []).map((x) => ({ name: c.clasificaciones.find((k) => k.codigo === x.clasificacion)?.nombre ?? x.clasificacion, value: x.n })) }] }), [s, c]);
+  const datosEstado = estados.map((e) => ({ name: e.nombre, value: porEstado[e.codigo] ?? 0, codigo: e.codigo })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
+  const datosClasificacion = (s?.por_clasificacion ?? []).map((x) => ({ name: c.clasificaciones.find((k) => k.codigo === x.clasificacion)?.nombre ?? x.clasificacion ?? 'Pendiente de evaluación', value: x.n })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
+  const graficoBarras = (datos) => { const total = datos.reduce((a, x) => a + x.value, 0); return { tooltip: { trigger: 'axis', formatter: (p) => `${p[0].name}: ${p[0].value} equipos (${(100 * p[0].value / total).toFixed(1)} %)` }, grid: { left: 145, right: 90, top: 12, bottom: 25 }, xAxis: { type: 'value', minInterval: 1 }, yAxis: { type: 'category', inverse: true, data: datos.map((x) => x.name), axisLabel: { width: 130, overflow: 'truncate' } }, series: [{ type: 'bar', barMaxWidth: 24, data: datos, label: { show: true, position: 'right', formatter: (p) => `${p.value} (${(100 * p.value / total).toFixed(1)} %)` } }] }; };
+  const barras = useMemo(() => graficoBarras(datosEstado), [s, c]);
+  const dona = useMemo(() => graficoBarras(datosClasificacion), [s, c]);
   const rol = user.roles[0];
   return (
     <div className="dash" ref={root}>
       <section className="dash__hero">
         <div>
           <p className="dash__kicker">{nombreRol(rol?.codigo)}{rol?.centro ? ` · ${rol.centro}` : ''} · {user.organizacion?.nombre}</p>
-          <h1 data-split data-now>¡Hola, <em>{user.alias.split('.')[0]}!</em></h1>
+          <h1 data-split data-now>¡Hola, <em>{nombreVisible(user)}!</em></h1>
           <p className="dash__sum">{s ? (tareas.data?.total ? `Tienes ${tareas.data.total} tarea(s) pendiente(s). ` : '') + `${s.en_proceso} equipo(s) en proceso en la red.` : 'Preparando tu resumen...'}</p>
         </div>
       </section>
@@ -66,11 +70,11 @@ export function DashboardPage() {
       {s && (
         <div className="dash__grid">
           <section className="card">
-            <h2 className="dash__h2">Equipos por estado</h2>
+            <h2 className="dash__h2">Equipos por estado</h2><p>{datosEstado.length ? `${datosEstado[0].name} concentra ${datosEstado[0].value} equipos.` : "No hay equipos con estado registrado."} Se omiten los estados sin equipos.</p>
             <Chart label="Equipos por estado; selecciona una barra para filtrar" option={barras} onClick={(p) => p.data?.codigo && navigate(`/app/objetos?estado=${encodeURIComponent(p.data.codigo)}`)} />
             <div aria-label="Filtrar equipos por estado">{estados.filter((e) => porEstado[e.codigo]).map((e) => <Link key={e.codigo} className="chip-link" to={`/app/objetos?estado=${encodeURIComponent(e.codigo)}`}>{e.nombre} ({porEstado[e.codigo]})</Link>)}</div>
           </section>
-          <section className="card"><h2 className="dash__h2">Clasificación</h2><Chart label="Equipos por clasificación" option={dona} /></section>
+          <section className="card"><h2 className="dash__h2">Clasificación</h2><p>{datosClasificacion.length ? `${datosClasificacion[0].name} reúne ${datosClasificacion[0].value} equipos.` : "No hay equipos clasificados."} Se omiten categorías sin equipos.</p><Chart label="Equipos por clasificación" option={dona} /><ul>{datosClasificacion.map(x => <li key={x.name}>{x.name}: {x.value}</li>)}</ul></section>
         </div>
       )}
       {operativo && (
@@ -79,7 +83,7 @@ export function DashboardPage() {
           {tareas.loading ? <Skeleton h={160} /> : <ListaTareas grupos={tareas.data?.grupos ?? []} compacta />}
         </section>
       )}
-      <Proyeccion />
+      {(can('RED.GESTIONAR') || can('CATALOGO.ADMINISTRAR') || can('AUDITORIA.CONSULTAR') || can('GOBIERNO.DECIDIR')) && <section className="card"><h2 className="dash__h2">Pronóstico de recolección</h2><p>Consulta tendencias y estimaciones para planificar la capacidad de los centros.</p><Link to="/app/prediccion">Explorar pronóstico →</Link></section>}
       {s && <div className="dash__col">
             {s.red && (
               <section className="card dash__neck">
@@ -127,33 +131,4 @@ export function DashboardPage() {
       </section>
     </div>
   );
-}
-function Proyeccion() {
-  const { c } = useCatalogos();
-  const { can } = useAuth();
-  const permitido = can('RED.GESTIONAR') || can('CATALOGO.ADMINISTRAR') || can('AUDITORIA.CONSULTAR') || can('GOBIERNO.DECIDIR');
-  const [categoria, setCategoria] = useState(''), [semanas, setSemanas] = useState('8'), [medida, setMedida] = useState('equipos');
-  const { data, error, loading } = useAsync(() => permitido ? api.prediccion({ categoria, semanas, medida }) : Promise.resolve(null), [permitido, categoria, semanas, medida]);
-  const option = useMemo(() => {
-    const h = data?.historia ?? [], p = data?.pronostico ?? [], plataforma = data?.plataforma ?? [];
-    const fechas = [...new Set([...h, ...p, ...plataforma].map((x) => x.semana))].sort();
-    const valores = (serie) => Object.fromEntries(serie.map((x) => [x.semana, x.valor]));
-    const historia = valores(h), pronostico = valores(p), registradas = valores(plataforma);
-    const ultimo = h.at(-1);
-    const porFecha = Object.fromEntries(p.map((x) => [x.semana, x]));
-    return { tooltip: { trigger: 'axis' }, legend: { textStyle: { color: 'var(--muted)' }, data: ['Historia', 'Pronóstico', 'Banda 80 %', ...(plataforma.length ? ['Registradas en la plataforma'] : [])] }, grid: { left: 55, right: 20, bottom: 45 },
-      xAxis: { type: 'category', data: fechas }, yAxis: { type: 'value' },
-      series: [{ name: 'Historia', type: 'line', showSymbol: false, data: fechas.map((f) => historia[f] ?? null) },
-        { name: 'Pronóstico', type: 'line', showSymbol: false, lineStyle: { type: 'dashed' }, data: fechas.map((f) => pronostico[f] ?? (f === ultimo?.semana ? ultimo.valor : null)) },
-        { name: 'Límite inferior', type: 'line', stack: 'banda', symbol: 'none', lineStyle: { opacity: 0 }, data: fechas.map((f) => porFecha[f]?.inferior ?? null) },
-        { name: 'Banda 80 %', type: 'line', stack: 'banda', symbol: 'none', lineStyle: { opacity: 0 }, areaStyle: { opacity: .18 }, data: fechas.map((f) => porFecha[f] ? porFecha[f].superior - porFecha[f].inferior : null) },
-        ...(plataforma.length ? [{ name: 'Registradas en la plataforma', type: 'bar', barMaxWidth: 12, data: fechas.map((f) => registradas[f] ?? null) }] : [])] };
-  }, [data]);
-  if (!permitido) return null;
-  return <section className="card"><h2 className="dash__h2">Proyección de recolección</h2><div className="proyeccion-filters">
-    <label className="field">Categoría<select value={categoria} onChange={(e) => setCategoria(e.target.value)}><option value="">Todas</option>{c.categorias.filter((x) => x.nivel === 2).map((x) => <option key={x.codigo} value={x.codigo}>{x.nombre}</option>)}</select></label>
-    <label className="field">Horizonte<select value={semanas} onChange={(e) => setSemanas(e.target.value)}>{[4,8,12].map((x) => <option key={x} value={x}>{x} semanas</option>)}</select></label>
-    <label className="field">Medida<select value={medida} onChange={(e) => setMedida(e.target.value)}><option value="equipos">Equipos</option><option value="peso">Kilogramos</option></select></label></div>
-    {loading ? <p>Cargando proyección...</p> : error || !data?.disponible ? <p role="status">{error?.message ?? data?.nota}</p> : <><Chart label="Historia y proyección de recolección con banda de confianza del 80 por ciento" option={option} /><p className="hint">{data.nota} {data.mape == null ? 'No se pudo calcular el error porcentual.' : `Al comparar el pronóstico con las últimas cuatro semanas completas, el error porcentual medio fue ${data.mape} %.`}</p></>}
-  </section>;
 }

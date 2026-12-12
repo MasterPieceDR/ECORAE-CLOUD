@@ -61,7 +61,7 @@ export function ContenidoPage() {
     <div className="watch">
       <section>
         <Link to="/app/capacitacion" className="detail__back"><Icon name="back" size={18} /> Capacitación</Link>
-        {v.video_url ? <video className="player__video" src={v.video_url} controls playsInline preload="metadata" /> : (
+        {v.youtube?.url ? <><iframe className="player__video" style={{aspectRatio: '16 / 9', width: '100%', border: 0}} src={`https://www.youtube-nocookie.com/embed/${new URL(v.youtube.url).searchParams.get('v')}`} title={v.youtube.titulo} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /><p><a href={v.youtube.url} target="_blank" rel="noreferrer">{v.youtube.titulo}</a> · {v.youtube.canal}</p></> : v.video_url ? <video className="player__video" src={v.video_url} controls playsInline preload="metadata" /> : (
           <div className="player"><img src={fotoTema(v.tema)} alt="" /><div className="player__bar"><small>Contenido de ejemplo: aún sin video publicado.</small></div></div>
         )}
         <h1 className="watch__title">{v.titulo}</h1>
