@@ -125,6 +125,7 @@ async def ficha(codigo: str, s: Sesion = Depends(sesion)):
     async with s.tx() as conn:
         o = await operativo(conn, codigo)
         linea = await conn.fetchval("SELECT api.fn_linea_trazabilidad($1)", codigo)
+        coordenadas = db.filas(await conn.fetch("SELECT paso, centro, nombre, latitud, longitud FROM api.v1_recorrido_geografico WHERE codigo = $1 ORDER BY paso", codigo))
         disp = await conn.fetchrow("SELECT * FROM api.v1_dispositivo WHERE codigo = $1", codigo)
         miembros = db.filas(await conn.fetch("SELECT objeto, objeto_uid, tipo_objeto, estado, desde, hasta, vigente "
                                              "FROM api.v1_lote_miembro WHERE lote = $1 ORDER BY vigente DESC, objeto", codigo))
@@ -153,7 +154,7 @@ async def ficha(codigo: str, s: Sesion = Depends(sesion)):
                                  "«Anulado» y nada se borra del historial (RN-01).", "OBJETO.ANULAR", tarea=False)]
     evidencias.sort(key=lambda e: e["subido_en"])
     return {"objeto": o, "dispositivo": dict(disp) if disp else None, "linea": linea, "miembros": miembros, "lotes": lotes,
-            "evidencias": evidencias, "documentos": documentos, **disponibles}
+            "evidencias": evidencias, "documentos": documentos, "coordenadas_centros": coordenadas, **disponibles}
 
 
 class DispositivoIn(BaseModel):
@@ -172,15 +173,35 @@ class DispositivoIn(BaseModel):
 
 @router.post("/objetos/dispositivos", status_code=201)
 async def registrar(d: DispositivoIn, s: Sesion = Depends(sesion)):
-    for intento in range(5):
+    # El flujo guiado aplica estas reglas cuando se selecciona un modelo del catálogo.
+    if d.modelo_uid:
+        limites = {"PORTATIL": (0.5, 6), "ESCRITORIO": (2, 30), "MONITOR": (1, 30),
+                   "CELULAR": (0.05, 1), "TABLET": (0.1, 2), "IMPRESORA": (1, 50)}
+        minimo, maximo = limites.get(d.categoria, (0.01, 2000))
+        if not minimo <= d.peso_kg <= maximo:
+            raise ErrorAPI(422, "Peso fuera del rango de la categoría", "EC422")
+        if d.anio is not None and not 2000 <= d.anio <= 2026:
+            raise ErrorAPI(422, "El año debe estar entre 2000 y 2026", "EC422")
+        if d.numero_serie and not FORMATO_SERIE.fullmatch(normalizar_serie(d.numero_serie)):
+            raise ErrorAPI(422, "Formato de serie inválido", "EC422")
+        valores = {"ram_gb": {2, 4, 8, 16, 32, 64}, "almacenamiento_gb": {64, 128, 256, 512, 1024, 2048},
+                   "tipo_almacenamiento": {"SSD", "HDD"}, "procesador": {"Intel Core i3", "Intel Core i5", "Intel Core i7", "AMD Ryzen 3", "AMD Ryzen 5", "AMD Ryzen 7", "Apple Silicon", "ARM", "Otro"}}
+        for campo, permitidos in valores.items():
+            valor = d.atributos.get(campo)
+            if valor is not None and (not isinstance(valor, (str, int, float)) or valor not in permitidos):
+                raise ErrorAPI(422, f"Valor de {campo} fuera del catálogo", "EC422")
+    for _ in range(5):
         codigo = d.codigo
         try:
             async with s.tx() as conn:
+                if d.modelo_uid and d.numero_serie:
+                    regla = await conn.fetchrow("SELECT serie_prefijo, serie_longitud FROM api.v1_modelo_equipo WHERE uid=$1::uuid AND ($2::text IS NULL OR marca=$2) AND categoria=$3 AND activo", d.modelo_uid, d.marca, d.categoria)
+                    if not regla or not re.fullmatch(re.escape(regla["serie_prefijo"]) + r"[A-Z0-9]{%d}" % (regla["serie_longitud"] - len(regla["serie_prefijo"])), normalizar_serie(d.numero_serie)):
+                        raise ErrorAPI(422, "La serie no cumple el patrón de la marca seleccionada", "EC422")
                 if not codigo:
                     pref = PREFIJO.get(d.categoria, "RAE")
-                    n = await conn.fetchval(r"SELECT coalesce(max(substring(codigo from '\d+$')::int), 1000) + 1 + $2 FROM api.v1_objeto "
-                                            "WHERE codigo LIKE $1 || '-%'", pref, intento)
-                    codigo = f"{pref}-{n}"
+                    # Contador global y atómico: no depende de lo que la organización puede ver.
+                    codigo = await conn.fetchval("SELECT api.fn_siguiente_codigo($1)", pref)
                 uid = await conn.fetchval("""SELECT api.fn_registrar_dispositivo(p_codigo => $1, p_categoria => $2, p_peso_kg => $3,
                          p_contiene_almacenamiento => $4, p_marca => $5, p_modelo => $6, p_numero_serie => $7, p_anio => $8,
                          p_atributos => $9::jsonb, p_organizacion_origen => $10::uuid, p_modelo_uid => $11::uuid)""",

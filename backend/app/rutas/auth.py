@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import secrets
+import re
+from typing import Literal
 
 import asyncpg
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from .. import db, correo
+from .. import db, correo, almacen
 from ..config import config
 from ..errores import ErrorAPI
 from ..seguridad import Sesion, controlar_intentos, crear_token, huella_ip, registrar_fallo, sesion
@@ -51,6 +53,7 @@ class RegistroIn(BaseModel):
 async def _respuesta_sesion(uid: str, request: Request) -> dict:
     async with db.transaccion(uid, "WEB", request.state.request_id) as conn:
         perfil = await conn.fetchval("SELECT api.fn_perfil()")
+    perfil = _foto_firmada(perfil)
     return {"access_token": crear_token(uid, perfil["alias"]), "token_type": "bearer", "usuario": perfil}
 
 
@@ -141,4 +144,50 @@ async def cuentas_demo():
 @router.get("/me")
 async def yo(s: Sesion = Depends(sesion)):
     async with s.tx() as conn:
-        return await conn.fetchval("SELECT api.fn_perfil()")
+        p = await conn.fetchval("SELECT api.fn_perfil()")
+    return _foto_firmada(p)
+
+
+class FotoPreparar(BaseModel):
+    mime: Literal["image/jpeg", "image/png", "image/webp"]
+    tamano: int = Field(gt=0, le=2 * 1024 * 1024)
+
+
+class FotoConfirmar(FotoPreparar):
+    clave: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class AvatarSeleccion(BaseModel):
+    numero: int = Field(ge=1, le=6)
+
+
+def _foto_firmada(p):
+    foto = p.get("foto_url") or ""
+    if foto.startswith("perfil/"):
+        p["foto_url"] = almacen.actual().url_descarga(config().bucket_evidencias, foto, 3600)
+    return p
+
+
+@router.post("/foto/subida")
+async def preparar_foto(d: FotoPreparar, s: Sesion = Depends(sesion)):
+    clave = almacen.nueva_clave(f"perfil/{s.uid}", d.mime)
+    return {"clave": clave, **almacen.actual().url_subida(config().bucket_evidencias, clave, d.mime)}
+
+
+@router.put("/foto")
+async def confirmar_foto(d: FotoConfirmar, s: Sesion = Depends(sesion)):
+    if not re.fullmatch(rf"perfil/{re.escape(s.uid)}/[0-9]{{4}}/[0-9]{{2}}/[0-9a-f]{{32}}\.(jpg|png|webp)", d.clave) or not d.clave.endswith(almacen.EXT[d.mime]):
+        raise ErrorAPI(422, "Clave de foto inválida", "EC422")
+    if not almacen.actual().verificar_objeto(config().bucket_evidencias, d.clave, d.sha256, d.tamano, d.mime):
+        raise ErrorAPI(422, "La foto no debe contener metadatos", "EC422")
+    async with s.tx() as conn:
+        await conn.execute("SELECT api.fn_asignar_foto_perfil($1)", d.clave)
+    return {"ok": True}
+
+
+@router.put("/avatar")
+async def seleccionar_avatar(d: AvatarSeleccion, s: Sesion = Depends(sesion)):
+    async with s.tx() as conn:
+        await conn.execute("SELECT api.fn_asignar_foto_perfil($1)", f"/avatares/avatar{d.numero}.svg")
+    return {"ok": True}

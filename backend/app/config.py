@@ -80,8 +80,12 @@ def config() -> Config:
     if c.db_secret_arn:                             # RF-CL-04: credenciales desde Secrets Manager
         s = json.loads(_secreto(c.db_secret_arn, c.aws_region))
         c.db_host, c.db_port, c.db_nombre = s.get("host", c.db_host), int(s.get("port", c.db_port)), s.get("dbname", c.db_nombre)
-        c.db_usuario_api, c.db_clave_api = s["api"]["username"], s["api"]["password"]
-        c.db_usuario_mcp, c.db_clave_mcp = s["mcp"]["username"], s["mcp"]["password"]
+        if "username" in s:  # secreto específico del microservicio
+            c.db_usuario_api = c.db_usuario_mcp = s["username"]
+            c.db_clave_api = c.db_clave_mcp = s["password"]
+        else:
+            c.db_usuario_api, c.db_clave_api = s["api"]["username"], s["api"]["password"]
+            c.db_usuario_mcp, c.db_clave_mcp = s["mcp"]["username"], s["mcp"]["password"]
     if c.jwt_secret_arn:
         c.jwt_secreto = _secreto(c.jwt_secret_arn, c.aws_region)
     if c.origin_secret_arn:

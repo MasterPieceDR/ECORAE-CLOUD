@@ -67,11 +67,13 @@ async def ver(uid: str, s: Sesion = Depends(sesion)):
             raise ErrorAPI(404, "Contenido no encontrado", "EC404")
         await conn.execute("SELECT api.fn_registrar_vista($1::uuid)", uid)
         media = await conn.fetchval("SELECT api.fn_media_contenido($1::uuid)", uid)
+        fuente = await conn.fetchval("SELECT api.fn_fuente_youtube($1::uuid)", uid)
         comentarios = db.filas(await conn.fetch("SELECT uid, autor, texto, creado_en, es_mio FROM api.v1_comentario "
                                                 "WHERE contenido_uid = $1 ORDER BY creado_en DESC", uid))
     d = dict(c)
     d.pop("ecosistema_id", None)
     d["video_url"] = almacen.url_descarga(media["bucket"], media["clave"], media["ttl_segundos"]) if media else None
+    d["youtube"] = fuente if fuente and fuente.get("url") else None
     d["comentarios_lista"] = comentarios
     return d
 
