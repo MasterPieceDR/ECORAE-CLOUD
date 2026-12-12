@@ -113,3 +113,42 @@
 .tbl--hover tbody tr:hover, .tbl--hover tbody tr[data-sel] { background: color-mix(in srgb, var(--primary) 7%, transparent); }
 .tbl--hover tbody tr[data-sel] td:first-child { box-shadow: inset 3px 0 0 var(--lime); }
 .flow-h2 small.hint { font-weight: 400; }
+
+/* React Flow dibuja las conexiones en un SVG de tamaño 0 con overflow visible; la regla global svg{max-width:100%} lo anulaba. */
+.react-flow svg { max-width: none; }
+
+/* Recorrido explicado */
+.viaje { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; counter-reset: paso; }
+.viaje li { position: relative; display: grid; gap: 4px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--primary) 8%, var(--surface)); border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent); }
+.viaje li small { color: var(--muted); line-height: 1.4; }
+
+/* Simulador */
+.sim { display: grid; gap: 14px; margin-top: 10px; }
+.sim__kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.sim__kpis article { display: grid; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2, color-mix(in srgb, var(--primary) 6%, var(--surface))); }
+.sim__kpis span { font-size: 12.5px; color: var(--muted); }
+.sim__kpis b { font-size: 26px; line-height: 1.1; }
+.sim__kpis small { color: var(--muted); }
+.sim__kpis [data-tono="mas"] b { color: var(--success); }
+.sim__kpis [data-tono="menos"] b { color: var(--danger); }
+.sim__cuello small { color: var(--text); font-weight: 600; line-height: 1.4; }
+.sim__layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; }
+.sim__lienzo { position: relative; height: 520px; border-radius: 16px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent); background: var(--surface); }
+.sim__leyenda { position: absolute; left: 56px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 6px 10px; list-style: none; font-size: 12px; border-radius: 10px; background: color-mix(in srgb, var(--surface) 88%, transparent); }
+.sim__leyenda i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+.sim__leyenda i.punteada { background: repeating-linear-gradient(90deg, var(--muted) 0 5px, transparent 5px 9px); }
+.sim__panel { display: grid; gap: 10px; align-content: start; padding: 14px; border-radius: 16px; background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
+.sim__panel h3 { font-size: 17px; margin: 0; }
+.sim__panel ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.sim__panel input[type="range"] { width: 100%; accent-color: var(--primary); margin-top: 6px; }
+.sim__reset { justify-self: start; }
+.sim-nodo { display: grid; gap: 2px; text-align: center; }
+.sim-nodo b { font-size: 12px; line-height: 1.2; }
+.sim-nodo small { font-size: 10.5px; color: var(--muted); }
+.react-flow__node.sim-nodo__caja { width: 180px; padding: 8px; border-radius: 12px; background: var(--surface); color: var(--text); border: 2px solid var(--primary); cursor: pointer; }
+.react-flow__node.sim-nodo__caja.es-cuello { border-color: var(--danger); box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 18%, transparent); }
+.react-flow__node.sim-nodo__caja.es-sel { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 30%, transparent); }
+.react-flow__edge { cursor: pointer; }
+.react-flow__edge-textbg { fill: var(--surface); }
+.react-flow__edge-text { fill: var(--text); }
+@media (max-width: 900px) { .sim__layout { grid-template-columns: minmax(0, 1fr); } .sim__lienzo { height: 420px; } }

@@ -1,5 +1,5 @@
 import { PageHeader } from '@/shared/ui/PageHeader';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { api, formatDate } from '@/shared/api';
 import { useAsync } from '@/shared/hooks/useAsync';
@@ -12,6 +12,8 @@ import { FlowDetalle, indices } from './FlowDetalle';
 import { EditarSeleccion, NuevoEscenario } from './FlowEditor';
 import { descargarCSV, descargarPNG } from './exportar';
 import './red.css';
+
+const GrafoInteractivo = lazy(() => import('./GrafoInteractivo'));
 
 const fmtArista = ([a, b]) => (a === 's' ? `Oferta de ${b}` : b === 't' ? `Demanda de ${a}` : `${a} → ${b}`);
 const MODOS = [['flujo', 'Flujo / capacidad'], ['uso', '% de uso'], ['holgura', 'Holgura']];
@@ -80,7 +82,7 @@ export function RedPage() {
 
   return (
     <>
-      <PageHeader title="Red de flujo" description="Flujo máximo y todos los cortes mínimos (Edmonds-Karp) sobre la red real G = (V, E, c) leída desde la base, en equipos por semana." action={<> <div className="actions-row">
+      <PageHeader title="Red de flujo" description="Explora cuántos equipos puede mover la red por semana y dónde se limita su capacidad." action={<> <div className="actions-row">
           {red.data?.puede_editar && <button className="btn btn--ghost" onClick={() => setNuevo(true)}><Icon name="plus" size={18} /> Nuevo escenario</button>}
           {red.data?.puede_registrar && <button className="btn btn--primary" onClick={registrar} disabled={registrando || !r}><Icon name="check" size={18} /> {registrando ? 'Registrando...' : 'Registrar ejecución'}</button>}
         </div> </>} />
@@ -94,6 +96,7 @@ export function RedPage() {
       {flujo.error && <p className="error" role="alert" style={{ marginTop: 16 }}>{flujo.error.message}</p>}
       {!r || !red.data ? <Skeleton h={460} style={{ marginTop: 16 }} /> : (
         <>
+          <section className="card"><h2>Cómo leer la red</h2><p>El flujo máximo es la mayor cantidad de equipos que puede llegar a un destino cada semana respetando las capacidades de centros y rutas. Un corte mínimo reúne las rutas o centros que, juntos, limitan ese flujo: son posibles cuellos de botella. Si hay varios cortes, ampliar uno solo puede no aumentar el total.</p><p>Selecciona un centro o una ruta para consultar su capacidad. En un borrador puedes ajustar esos valores y recalcular.</p></section>
           <section className="flow-kpis">
             <article className="card"><span>Flujo máximo</span><b><Counter to={r.flujo_maximo} /></b><small>equipos por semana</small></article>
             <article className="card"><span>Generación</span><b><Counter to={r.generacion} /></b><small>oferta total de los generadores</small></article>
@@ -101,6 +104,16 @@ export function RedPage() {
             <article className="card"><span>Cortes mínimos</span><b><Counter to={r.cortes.length} /></b><small>{r.cortes.length > 1 ? 'el cuello de botella no es único' : 'un solo cuello de botella'}</small></article>
           </section>
 
+          <section className="card">
+            <h2>Así viaja un equipo por la red</h2>
+            <ol className="viaje">
+              {[['Generación', 'Universidades, municipios y comercios entregan sus equipos (s).'], ['Generadores', 'G1, G2, G3: cada uno ofrece cierta cantidad por semana.'], ['Acopio', 'C1 y C2 reciben y agrupan en lotes.'], ['Evaluación', 'E1 revisa cada equipo y decide su destino.'], ['Destino', 'R1 reacondiciona para B1 (donación); K1 recicla; D1 dispone de forma controlada.'], ['Destino final', 'Todo lo que llega aquí cuenta como flujo (t).']].map(([t, d], i) => (
+                <li key={t}><b>{i + 1}. {t}</b><small>{d}</small></li>
+              ))}
+            </ol>
+            <p className="hint">Cada flecha tiene una capacidad (equipos por semana) y algunos centros tienen un límite de proceso. El flujo máximo es lo más que puede llegar al final sin pasar ninguno de esos límites; el cuello de botella son las rutas o centros que se llenan primero.</p>
+          </section>
+          <section className="card"><h2>Simulador: ¿qué pasa si…?</h2><p className="hint">Toca una ruta o un centro, mueve su capacidad y mira al instante cuántos equipos más (o menos) llegan. Puedes arrastrar las cajas y hacer zoom.</p><Suspense fallback={<p>Cargando simulador…</p>}><GrafoInteractivo red={red.data} resultado={r} /></Suspense></section>
           <section className="card flow-graph">
             <div className="flow-tools">
               <div className="seg" role="group" aria-label="Qué muestran las etiquetas">
