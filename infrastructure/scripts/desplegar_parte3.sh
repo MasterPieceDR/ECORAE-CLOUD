@@ -31,6 +31,8 @@ dbsg=$(salida seguridad DBSG); dbhost=$(salida datos DBHost); jwt=$(salida datos
 bfront=$(salida almacenamiento BucketFrontend); bevid=$(salida almacenamiento BucketEvidencias); bcont=$(salida almacenamiento BucketContenidos)
 dist=$(salida cdn DistributionId); dominio=$(salida cdn Domain)
 origen=$(recurso computo OriginSecret)
+correo=$(aws cloudformation describe-stacks --stack-name "$prefijo-computo" --query "Stacks[0].Parameters[?ParameterKey=='CorreoRemitente'].ParameterValue" --output text)
+[[ -n $correo && $correo != None ]] || correo="no-reply@ecoraee.invalid"
 tag=$(git -C "$raiz" rev-parse --short=12 HEAD)
 cat <<EOF
 VPC $vpc · subredes públicas $pub1,$pub2 · SG de RDS $dbsg
@@ -98,14 +100,18 @@ for s in "${servicios[@]}"; do
   docker push "$img:$tag"; docker push "$img:latest"
 done
 
+[[ ${SOLO_PREPARAR:-} == 1 ]] && { echo "Preparado: secretos, ECR e imagenes. Falta --sql y luego --aplicar."; exit 0; }
 echo "== 4. ECS + API Gateway"
-aws cloudformation deploy "${rol[@]}" --stack-name "$prefijo-ecs" --template-file "$cf/10-ecs.yaml" \
+# CloudFormation acepta hasta 51 200 bytes en línea: se envía la plantilla JSON compactada.
+ecs_min=$(mktemp --suffix=.json); python -c "import json,sys;json.dump(json.load(open(sys.argv[1],encoding='utf-8')),open(sys.argv[2],'w',encoding='utf-8'),separators=(',',':'),ensure_ascii=False)" "$cf/10-ecs.yaml" "$ecs_min"
+aws cloudformation deploy "${rol[@]}" --stack-name "$prefijo-ecs" --template-file "$ecs_min" \
   --capabilities CAPABILITY_IAM --tags Proyecto=EcoRAEE --no-fail-on-empty-changeset --parameter-overrides \
   Prefijo="$prefijo" VpcId="$vpc" Subredes="$pub1,$pub2" SecretoJWT="$jwt" SecretoOrigen="$origen" \
-  BucketEvidencias="$bevid" BucketContenidos="$bcont" TagImagen="$tag" OrigenCORS="https://$dominio" \
+  BucketEvidencias="$bevid" BucketContenidos="$bcont" TagImagen="$tag" OrigenCORS="https://$dominio" CorreoRemitente="$correo" \
   GrupoSeguridadBD="$dbsg" SecretoBDIdentidad="$(arn identidad)" SecretoBDInventario="$(arn inventario)" \
   SecretoBDTrazabilidad="$(arn trazabilidad)" SecretoBDAnalitica="$(arn analitica)"
 ecs() { salida ecs "$1"; }
+[[ ${SOLO_ECS:-} == 1 ]] && { echo "ECS creado; tráfico de CloudFront sin modificar."; exit 0; }
 
 echo "== 5. OIDC de GitHub"
 proveedor=$(aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[?ends_with(Arn,'token.actions.githubusercontent.com')].Arn" --output text)

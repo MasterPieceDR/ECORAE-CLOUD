@@ -58,7 +58,12 @@ COMMIT;
   \i /database/20_verificacion_correo.sql
   COMMIT;
 \endif
-\echo 'La base estÃ¡ al dÃ­a.'
+\if :falta21
+  BEGIN;
+  \i /database/21_referencia_raee.sql
+  COMMIT;
+\endif
+\echo 'La base está al día.'
 
 -- Opcional: pasar las cuatro variables psql para provisionar los logins de microservicios.
 \if :{?identidad_pass}

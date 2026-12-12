@@ -14,6 +14,7 @@ venv/
 !.env.*.example
 !**/.env.example
 *.pem
+!infrastructure/certificates/rds-global-bundle.pem
 token_prueba.txt
 probar_token.bat
 
