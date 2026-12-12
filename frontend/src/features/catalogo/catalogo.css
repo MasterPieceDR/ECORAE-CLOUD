@@ -11,3 +11,12 @@
 @media (max-width: 1200px) { .catalogo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .catalogo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .catalogo-grid { grid-template-columns: 1fr; } }
+
+.catalogo-placeholder svg { width:100%; height:100%; }
+
+/* Celular: filtros en dos columnas para que el catálogo aparezca antes */
+@media (max-width: 600px) {
+  .catalogo-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .catalogo-filters .field { margin: 0; min-width: 0; font-size: 13px; }
+  .catalogo-filters .field:first-child { grid-column: 1 / -1; }
+}

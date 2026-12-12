@@ -20,3 +20,8 @@
 .pf-comments b { color: var(--lime); font-weight: 500; }
 .chip-link { display: inline-block; margin: 0 6px 4px 0; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--lime); font-size: 13px; font-weight: 600; }
 @media (max-width: 900px) { .pf-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Selector de foto con apariencia de botón de la plataforma */
+.field input[type="file"] { padding: 6px; font-size: 13px; color: var(--muted); max-width: 100%; }
+.field input[type="file"]::file-selector-button { margin-right: 10px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary, #fff); font: inherit; font-weight: 600; cursor: pointer; }
+.field input[type="file"]:disabled::file-selector-button { opacity: .5; cursor: progress; }

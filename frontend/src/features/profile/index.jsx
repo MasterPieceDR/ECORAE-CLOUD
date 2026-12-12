@@ -14,7 +14,9 @@ import './profile.css';
 const TABS = [['acceso', 'Roles y permisos'], ['contenidos', 'Mis contenidos'], ['comentarios', 'Mis comentarios']];
 
 export function ProfilePage() {
-  const { user, logout } = useAuth();
+  const { user, logout, refrescar } = useAuth();
+  const [fotoError, setFotoError] = useState(''), [fotoBusy, setFotoBusy] = useState(false);
+  const cambiarFoto = async (accion) => { setFotoBusy(true); setFotoError(''); try { await accion(); await refrescar(); } catch (e) { setFotoError(e.message); } finally { setFotoBusy(false); } };
   const { nombreRol, nombreCentro } = useCatalogos();
   const [tab, setTab] = useState('acceso');
   const { data } = useAsync(() => api.miActividad(), [user.uid]);
@@ -23,7 +25,7 @@ export function ProfilePage() {
   user.permisos.forEach((p) => { const [r] = p.codigo.split('.'); (porRecurso[r] ??= []).push(p); });
   return (
     <>
-      <PageHeader title={user.alias} description={`${user.organizacion?.nombre ?? ''} · desde ${formatDay(user.desde)}`} action={<Avatar name={user.alias} large />} />
+      <PageHeader title={user.alias} description={`${user.organizacion?.nombre ?? ''} · desde ${formatDay(user.desde)}`} action={user.foto_url ? <img src={user.foto_url} alt={`Avatar de ${user.alias}`} width="80" height="80" style={{ borderRadius: '50%' }} /> : <Avatar name={user.alias} large />} />
       <div className="pf-tabs" role="tablist">
         {TABS.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}{tab === k && <motion.i layoutId="pf-line" />}</button>
@@ -33,6 +35,8 @@ export function ProfilePage() {
         <div className="pf-grid">
           <section className="card pf-config">
             <h2 className="detail__h2">Cuenta</h2>
+            <label className="field">Cambiar foto (JPG, PNG o WebP, hasta 2 MB; recorte cuadrado centrado)<input disabled={fotoBusy} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const f=e.target.files[0]; if (f) cambiarFoto(() => api.subirFotoPerfil(f)); e.target.value=''; }} /></label>
+            <p>O elige un avatar:</p><div style={{display:'flex', gap:8, flexWrap:'wrap'}}>{[1,2,3,4,5,6].map(n => <button key={n} type="button" disabled={fotoBusy} aria-label={`Elegir avatar ${n}`} onClick={() => cambiarFoto(() => api.seleccionarAvatar(n))}><img src={`/avatares/avatar${n}.svg`} alt="" width="48" height="48" /></button>)}</div>{fotoError && <p className="error" role="alert">{fotoError}</p>}
             <dl className="facts">
               <div><dt>Alias (seudónimo)</dt><dd>{user.alias}</dd></div>
               <div><dt>Proveedor de identidad</dt><dd>{user.proveedor === 'COGNITO' ? 'Amazon Cognito' : 'Local (MVP)'} · MFA {user.mfa ? 'activo' : 'no activo'}</dd></div>
