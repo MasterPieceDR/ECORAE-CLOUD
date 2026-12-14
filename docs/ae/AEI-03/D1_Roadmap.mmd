@@ -1,24 +1,32 @@
-%% D1 · Roadmap de transformación de EcoRAEE Cloud (AEI-03, Grupo 7)
+%% D1 · Roadmap de transformación de EcoRAEE Cloud (AEI-03, Grupo 7) · versión 1.0 (13/12/2026)
 %% Periodos estimados para la Red Circular Metropolitana de RAEE; no es el cronograma académico.
+%% Las barras "done" son avances ya logrados por el MVP (sep-dic 2026) que la Fase 1 reutiliza.
 gantt
-    title D1 · Roadmap de transformación EcoRAEE Cloud (estimado, 9 meses)
+    title D1 · Roadmap de transformación EcoRAEE Cloud (estimado, enero–agosto de 2027)
     dateFormat YYYY-MM-DD
     axisFormat %b %Y
     tickInterval 1month
     todayMarker off
 
+    section Base lograda por el MVP
+    MVP · repositorio único, reglas RN y 84 pruebas  :done, mvp1, 2026-09-14, 2026-11-20
+    MVP · plataforma AWS base (8 stacks IaC)         :done, mvp2, 2026-11-10, 2026-11-24
+    MVP · microservicios, ECR y CI/CD                :done, mvp3, 2026-12-01, 2026-12-13
+
     section Fase 1 · Preparación
-    INI-01 Gobierno de datos y registro único      :ini01, 2027-01-04, 8w
-    INI-06a Base cloud segura (IaC, IAM, monitoreo):done, ini06a, 2027-01-04, 6w
-    Hito H1 · Datos y plataforma listos            :milestone, h1, after ini01, 0d
+    INI-01 Gobierno de datos y registro único        :ini01, 2027-01-04, 8w
+    INI-06a Plataforma cloud segura (cerrar ECS, OIDC):ini06a, 2027-01-04, 4w
+    INI-02 Proceso estándar, estados y RACI          :ini02, 2027-01-18, 6w
+    Hito H1 · Datos y plataforma listos              :milestone, h1, after ini01 ini02, 0d
 
     section Fase 2 · Implementación
-    INI-04 Implantación por módulos (piloto C1)    :ini04, after h1, 12w
-    INI-03 Evaluación técnica y borrado certificado:ini03, after h1, 10w
-    INI-06b Alta disponibilidad (ALB, ASG, Multi-AZ):ini06b, after ini06a h1, 8w
-    Hito H2 · Piloto validado en un centro         :milestone, h2, after ini04, 0d
+    INI-04 Implantación por módulos (piloto C1)      :ini04, after h1, 13w
+    INI-03 Evaluación técnica y borrado certificado  :ini03, after h1, 10w
+    INI-06b Alta disponibilidad (ECS en 2 zonas, RDS Multi-AZ):ini06b, after ini06a h1, 8w
+    INI-07a Capacitación y acompañamiento del piloto :ini07a, after h1, 6w
+    Hito H2 · Piloto validado en un centro           :milestone, h2, after ini04 ini03, 0d
 
     section Fase 3 · Consolidación
-    INI-05 Planificación de red e indicadores      :ini05, after h2, 8w
-    INI-07 Adopción en los tres centros            :ini07, after h2, 10w
-    Hito H3 · Red operando con KPI                 :milestone, h3, after ini07, 0d
+    INI-05 Planificación de red e indicadores        :ini05, after h2, 8w
+    INI-07b Adopción en los tres centros             :ini07, after h2, 10w
+    Hito H3 · Red operando con KPI                   :milestone, h3, after ini05 ini07, 0d

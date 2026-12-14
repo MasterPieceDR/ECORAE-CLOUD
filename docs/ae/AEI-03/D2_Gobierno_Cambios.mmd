@@ -1,19 +1,23 @@
-%% D2 · Proceso de revisión y aprobación de cambios de arquitectura (AEI-03, Grupo 7)
+%% D2 · Proceso de revisión y aprobación de cambios de arquitectura (AEI-03, Grupo 7) · versión 1.0
+%% Los pasos 6 a 8 se apoyan en controles que ya existen en el repositorio (CI, entorno "produccion" con revisor).
 flowchart TB
-    A([Necesidad de cambio]) --> B["Paso 1 · Registrar solicitud de cambio (RFC)<br/>Solicitante: dominio afectado, OBJ/RA, riesgo"]
-    B --> C{"Paso 2 · Clasificar<br/>(Arquitecto)"}
-    C -- "Estándar: un dominio,<br/>sin impacto en seguridad ni costo" --> D["Aprobación delegada<br/>al responsable del dominio"]
-    C -- "Emergencia: falla o<br/>riesgo de seguridad" --> E["Aplicar corrección mínima<br/>y revisar en el ARB siguiente"]
-    C -- "Mayor: varios dominios,<br/>seguridad, datos o costo" --> F["Paso 3 · Revisión técnica<br/>impacto en principios PA, riesgos R-, KPI"]
+    A([Necesidad de cambio]) --> B["Paso 1 · Registrar solicitud de cambio (RFC)<br/>issue: dominio, OBJ/RA afectados, riesgo R-"]
+    B --> C{"Paso 2 · Clasificar<br/>(Arquitecto/a)"}
+    C -- "Estándar: un dominio,<br/>sin impacto en seguridad,<br/>datos ni costo" --> D["Aprobación delegada<br/>al responsable del dominio"]
+    C -- "Emergencia: caída o<br/>riesgo de seguridad" --> E["Aplicar la corrección mínima de inmediato;<br/>el ARB la revisa después"]
+    C -- "Mayor: varios dominios,<br/>seguridad, datos o costo" --> F["Paso 3 · Revisión técnica<br/>principios PA, riesgos R-, KPI y costo"]
     F --> G{"Paso 4 · Decisión del ARB"}
-    G -- "Rechazar" --> H["Comunicar motivo<br/>al solicitante"]
-    G -- "Solicitar ajustes" --> B
-    G -- "Aprobar" --> I["Paso 5 · Registrar decisión<br/>ADR en docs/adr + matriz de riesgos"]
+    G -- "Rechazar" --> R["Registrar el rechazo y su motivo<br/>(ADR rechazada)"]
+    R --> H["Comunicar el motivo<br/>al solicitante"]
+    G -- "Pedir ajustes" --> B
+    G -- "Aprobar" --> I["Paso 5 · Registrar la decisión<br/>ADR en docs/adr + matriz de riesgos"]
     D --> I
     E --> I
-    I --> J["Paso 6 · Implementar con IaC y Pull Request<br/>pruebas CP- y cfn-lint en verde"]
-    J --> K{"Paso 7 · ¿Pruebas y evidencia<br/>conformes?"}
+    I --> J["Paso 6 · Implementar en una rama y abrir Pull Request<br/>CI: pruebas API y SQL, build de 4 imágenes, cfn-lint"]
+    J --> K{"Paso 7 · ¿CI en verde y<br/>evidencia conforme?"}
     K -- "No" --> F
-    K -- "Sí" --> L["Paso 8 · Desplegar y actualizar<br/>trazabilidad y KPI"]
-    L --> M([Retroalimentación al solicitante<br/>y lección aprendida])
+    K -- "Sí" --> L["Paso 8 · Fusionar en main · aprobación del entorno<br/>'produccion' · snapshot de RDS si el cambio toca la base"]
+    L --> N["Paso 9 · Despliegue con GitHub Actions (OIDC)<br/>ECS revierte solo si falla la salud"]
+    N --> O["Paso 10 · Actualizar trazabilidad, KPI<br/>e informe en docs/informes"]
+    O --> M([Retroalimentación al solicitante<br/>y lección aprendida])
     H --> M
