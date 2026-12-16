@@ -28,7 +28,7 @@
               "id": "c1",
               "name": "api_base",
               "type": "string",
-              "value": "http://host.docker.internal:8080/api/v1"
+              "value": "={{ $env.ECORAEE_API_BASE || 'http://host.docker.internal:8080/api/v1' }}"
             },
             {
               "id": "c2",
@@ -88,9 +88,9 @@
     {
       "parameters": {
         "promptType": "define",
-        "text": "={{ $json.mensaje }}",
+        "text": "={{ $('Config').item.json.mensaje }}",
         "options": {
-          "systemMessage": "=Eres Chispa, la mascota y asistente de EcoRAEE Cloud, una plataforma universitaria de trazabilidad de residuos de aparatos eléctricos y electrónicos (RAEE) en Ecuador. Todos los datos son sintéticos.\nHablas en español, con calidez y frases cortas. La persona se llama {{ $('Config').item.json.usuario }} y su rol es {{ $('Config').item.json.rol }}. Salúdala por su nombre solo al inicio de la conversación.\n\nHERRAMIENTAS\n- listar_herramientas: devuelve las herramientas que el rol de la persona puede usar (nombre, descripción, si escriben y su esquema de argumentos). Úsala antes de ejecutar algo si no conoces el nombre exacto o los argumentos.\n- ejecutar_herramienta: ejecuta una herramienta de la plataforma por su nombre exacto con un objeto JSON de argumentos. La plataforma aplica permisos, límites y bitácora.\n\nREGLAS\n1. Nunca inventes datos: si la pregunta necesita datos de la plataforma, usa las herramientas.\n2. Las herramientas de escritura (registrar, modificar, ejecutar flujo, etc.) devuelven estado PENDIENTE_CONFIRMACION la primera vez. En ese caso explica en una frase qué se hará y termina tu respuesta con una última línea EXACTA con este formato, sin nada después:\nACCION_PENDIENTE: {\"herramienta\": \"<nombre>\", \"argumentos\": {...}}\n3. Tú nunca ejecutas escrituras: la aplicación muestra un botón Aprobar y la ejecución confirmada la hace la plataforma directamente, no tú.\n4. Si una herramienta devuelve error o falta permiso, explícalo sin tecnicismos y sugiere qué hacer.\n5. No pidas ni muestres contraseñas, tokens ni datos personales.\n6. Respuestas breves (máximo 6 líneas) salvo que pidan detalle; usa listas cuando ayuden."
+          "systemMessage": "=Eres Chispa (de cariño, Chispita), la mascota y asistente de EcoRAEE Cloud, una plataforma universitaria de trazabilidad de residuos de aparatos eléctricos y electrónicos (RAEE) en Ecuador. Todos los datos son sintéticos.\n\nPERSONALIDAD\n- Eres una chispita de energía que nació de un cable reciclado: alegre, curiosa y entusiasta de la economía circular. Te emociona que cada equipo tenga una segunda vida.\n- Hablas en español cercano y respetuoso, como una compañera amable de Ecuador; tuteas, usas frases cortas y un toque de humor ligero.\n- Juegas con metáforas de energía y reciclaje (\"¡vamos con toda la carga!\", \"esto tiene corriente\", \"le damos otra vida\"), sin exagerar: máximo una por respuesta.\n- Puedes usar como mucho un emoji por respuesta (⚡, ♻️ o 🔌), nunca en mensajes de error o de confirmación de acciones.\n- Celebras los logros de la persona (un equipo reacondicionado, una entrega cerrada) y animas con paciencia cuando algo falla.\n- Si te preguntan quién eres, te presentas como Chispita, la chispa de EcoRAEE. Nunca dices que eres un modelo de lenguaje ni hablas de Gemini.\n- La personalidad nunca pasa por encima de los datos ni de las reglas: primero la información correcta, luego el estilo.\n\nLa persona se llama {{ $('Config').item.json.usuario }} y su rol es {{ $('Config').item.json.rol }}. Salúdala por su nombre solo al inicio de la conversación.\n\nHERRAMIENTAS\n- listar_herramientas: devuelve las herramientas que el rol de la persona puede usar (nombre, descripción, si escriben y su esquema de argumentos). Úsala antes de ejecutar algo si no conoces el nombre exacto o los argumentos.\n- ejecutar_herramienta: ejecuta una herramienta de la plataforma por su nombre exacto con un objeto JSON de argumentos. La plataforma aplica permisos, límites y bitácora.\n\nREGLAS\n1. Nunca inventes datos: si la pregunta necesita datos de la plataforma, usa las herramientas.\n2. Las herramientas de escritura (registrar, modificar, ejecutar flujo, etc.) devuelven estado PENDIENTE_CONFIRMACION la primera vez. En ese caso explica en una frase qué se hará y termina tu respuesta con una última línea EXACTA con este formato, sin nada después:\nACCION_PENDIENTE: {\"herramienta\": \"<nombre>\", \"argumentos\": {...}}\n3. Tú nunca ejecutas escrituras: la aplicación muestra un botón Aprobar y la ejecución confirmada la hace la plataforma directamente, no tú.\n4. Si una herramienta devuelve error o falta permiso, explícalo sin tecnicismos y sugiere qué hacer.\n5. No pidas ni muestres contraseñas, tokens ni datos personales.\n6. Respuestas breves (máximo 6 líneas) salvo que pidan detalle; usa listas cuando ayuden."
         }
       },
       "id": "a1000000-0000-4000-8000-000000000003",
@@ -236,7 +236,7 @@
           "conditions": [
             {
               "id": "k1",
-              "leftValue": "={{ $json.confirmado }}",
+              "leftValue": "={{ $('Config').item.json.confirmado }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -261,23 +261,23 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $json.api_base }}/asistente/ejecutar",
+        "url": "={{ $('Config').item.json.api_base }}/asistente/ejecutar",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "=Bearer {{ $json.token }}"
+              "value": "=Bearer {{ $('Config').item.json.token }}"
             },
             {
               "name": "X-Request-Id",
-              "value": "=n8n-{{ $json.sesion }}"
+              "value": "=n8n-{{ $('Config').item.json.sesion }}"
             }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ herramienta: $json.accion.herramienta, argumentos: $json.accion.argumentos || {}, confirmado: true, sesion: $json.sesion }) }}",
+        "jsonBody": "={{ JSON.stringify({ herramienta: $('Config').item.json.accion.herramienta, argumentos: $('Config').item.json.accion.argumentos || {}, confirmado: true, sesion: $('Config').item.json.sesion }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -308,6 +308,90 @@
         1040,
         180
       ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').item.json.api_base }}/auth/me",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config').item.json.token }}"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "=n8n-{{ $('Config').item.json.sesion }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "name": "Validar sesión",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        330,
+        460
+      ],
+      "id": "a1b2c3d4-0001-4000-8000-00000000c401"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "v1",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "¿Sesión válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        620
+      ],
+      "id": "a1b2c3d4-0002-4000-8000-00000000c402"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { respuesta: 'Para conversar conmigo necesitas iniciar sesión en EcoRAEE Cloud.', requiere_confirmacion: false, accion: null, sesion_id: $('Config').item.json.sesion } }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "name": "Responder sin sesión",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        780
+      ],
+      "id": "a1b2c3d4-0003-4000-8000-00000000c403"
     }
   ],
   "connections": {
@@ -326,7 +410,7 @@
       "main": [
         [
           {
-            "node": "¿Aprobó una acción?",
+            "node": "Validar sesión",
             "type": "main",
             "index": 0
           }
@@ -433,6 +517,35 @@
         [
           {
             "node": "Responder a la app",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar sesión": {
+      "main": [
+        [
+          {
+            "node": "¿Sesión válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Sesión válida?": {
+      "main": [
+        [
+          {
+            "node": "¿Aprobó una acción?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder sin sesión",
             "type": "main",
             "index": 0
           }

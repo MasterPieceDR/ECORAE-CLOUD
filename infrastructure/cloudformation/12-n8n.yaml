@@ -1,0 +1,193 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  EcoRAEE Cloud - Chispa (n8n + Gemini) en ECS Fargate. Solo expone el webhook del flujo como
+  POST /api/v1/chispa en la API Gateway existente (VPC Link + Cloud Map); el editor de n8n queda desactivado.
+  La clave de Gemini y la de cifrado de n8n viven en Secrets Manager.
+
+Parameters:
+  Prefijo:
+    Type: String
+    Default: ecoraee-prod
+  Cluster:
+    Type: String
+    Default: ecoraee-prod
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  Subredes:
+    Type: List<AWS::EC2::Subnet::Id>
+  SgVinculo:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Grupo de seguridad del VPC Link de la API Gateway (pila ecs)
+  NamespaceId:
+    Type: String
+    Description: Espacio de nombres privado de Cloud Map (ecoraee.internal)
+  ApiId:
+    Type: String
+  VinculoVpcId:
+    Type: String
+  SecretoN8n:
+    Type: String
+    Description: ARN del secreto JSON {gemini_api_key, encryption_key}
+  Imagen:
+    Type: String
+    Description: URI completa de la imagen de n8n en ECR
+  UrlApi:
+    Type: String
+    Description: URL publica de la API de EcoRAEE (https://.../api/v1)
+  Instancias:
+    Type: Number
+    Default: 1
+    AllowedValues: [0, 1]
+
+Resources:
+  SgN8n:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: n8n de Chispa (solo desde el VPC Link)
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8000
+          ToPort: 8000
+          SourceSecurityGroupId: !Ref SgVinculo
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: Gemini y la API publica de EcoRAEE por HTTPS
+
+  Registros:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "${Prefijo}/n8n"
+      RetentionInDays: 14
+
+  RolEjecucion:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      Policies:
+        - PolicyName: secreto-n8n
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref SecretoN8n
+
+  Tarea:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${Prefijo}-n8n"
+      Cpu: "512"
+      Memory: "1024"
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt RolEjecucion.Arn
+      ContainerDefinitions:
+        - Name: n8n
+          Image: !Ref Imagen
+          Essential: true
+          PortMappings:
+            - ContainerPort: 8000
+              Protocol: tcp
+          Environment:
+            - { Name: ECORAEE_API_BASE, Value: !Ref UrlApi }
+            - { Name: N8N_PROXY_HOPS, Value: "1" }
+            - { Name: N8N_RUNNERS_ENABLED, Value: "true" }
+            - { Name: EXECUTIONS_DATA_PRUNE, Value: "true" }
+            - { Name: EXECUTIONS_DATA_MAX_AGE, Value: "72" }
+          Secrets:
+            - Name: GEMINI_API_KEY
+              ValueFrom: !Sub "${SecretoN8n}:gemini_api_key::"
+            - Name: N8N_ENCRYPTION_KEY
+              ValueFrom: !Sub "${SecretoN8n}:encryption_key::"
+          HealthCheck:
+            Command: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8000/healthz || exit 1"]
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 120
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Registros
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: n8n
+
+  Descubrimiento:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: n8n-srv
+      NamespaceId: !Ref NamespaceId
+      DnsConfig:
+        DnsRecords:
+          - TTL: 10
+            Type: SRV
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+
+  Servicio:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: !Sub "${Prefijo}-n8n"
+      Cluster: !Ref Cluster
+      LaunchType: FARGATE
+      DesiredCount: !Ref Instancias
+      TaskDefinition: !Ref Tarea
+      HealthCheckGracePeriodSeconds: 180
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Ref Subredes
+          SecurityGroups: [!Ref SgN8n]
+      ServiceRegistries:
+        - RegistryArn: !GetAtt Descubrimiento.Arn
+          ContainerName: n8n
+          ContainerPort: 8000
+      DeploymentConfiguration:
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+      PropagateTags: SERVICE
+      Tags:
+        - { Key: Proyecto, Value: EcoRAEE }
+
+  Integracion:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ApiId
+      IntegrationType: HTTP_PROXY
+      IntegrationMethod: POST
+      IntegrationUri: !GetAtt Descubrimiento.Arn
+      ConnectionType: VPC_LINK
+      ConnectionId: !Ref VinculoVpcId
+      PayloadFormatVersion: "1.0"
+      TimeoutInMillis: 29000
+      RequestParameters:
+        "overwrite:path": "/webhook/bot-ecoraee"
+
+  Ruta:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ApiId
+      RouteKey: POST /api/v1/chispa
+      Target: !Sub "integrations/${Integracion}"
+
+Outputs:
+  RutaWebhook:
+    Description: Valor para VITE_N8N_WEBHOOK_URL (mismo origen, via CloudFront)
+    Value: /api/v1/chispa
