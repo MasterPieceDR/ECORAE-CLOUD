@@ -40,12 +40,12 @@ Código: `services/ms-*` (cada uno con su `Dockerfile` y su `main.py`), núcleo 
 | Requisito | Estado | Evidencia |
 |---|---|---|
 | **Parte 1.** Módulos separados, responsabilidades, comunicación, servicios AWS, acceso a BD y S3, seguridad/escala/monitoreo | ✅ | Tabla y diagrama de arriba; `docs/aws/arquitectura_microservicios.mmd` |
-| Diagrama en Lucidchart con íconos oficiales de AWS | 👤 | Pasar el diagrama de arriba a Lucidchart y exportar PDF/enlace |
+| Diagrama en Lucidchart con íconos oficiales de AWS | 🟡 | `docs/aws/arquitectura_final_parte3.drawio` (íconos aws4; Lucidchart: Importar → draw.io). Falta compartir el enlace de Lucidchart |
 | **Parte 2 (A).** Al menos 3 microservicios con responsabilidad propia | ✅ | 4 servicios (tabla) |
 | API por microservicio | ✅ | FastAPI por servicio; API Gateway con 48 rutas (`10-ecs.yaml`) |
 | Dockerfile por microservicio | ✅ | `services/ms-*/Dockerfile`, usuario sin privilegios (uid 10001) |
-| Imágenes en Amazon ECR | 🟡 | `09-ecr.yaml` (escaneo al subir, retención de 10); paso 2–3 del script |
-| Despliegue en ECS con Fargate | 🟡 | `10-ecs.yaml`; paso 4 del script |
+| Imágenes en Amazon ECR | ✅ | 4 repositorios + n8n; el pipeline sube cada commit; escaneo básico al subir (imágenes sin atestaciones para que ECR pueda escanearlas) |
+| Despliegue en ECS con Fargate | ✅ | Clúster `ecoraee-prod`, 4 servicios 1/1 en ejecución; despliegue por servicio desde GitHub Actions (OIDC + aprobación) |
 | Comunicación con el frontend | ✅ | CloudFront `/api/*` → API Gateway → VPC Link → Cloud Map |
 | Configuración y variables de entorno | ✅ | Variables en la task definition; secretos en Secrets Manager, nunca en el código |
 | Cada servicio se ejecuta y actualiza por separado | ✅ | Un servicio ECS y una imagen por microservicio; `publicar_microservicios.sh ... SERVICIO`; el pipeline los despliega uno a uno |
@@ -59,10 +59,10 @@ Código: `services/ms-*` (cada uno con su `Dockerfile` y su `main.py`), núcleo 
 | Sin credenciales en el código | ✅ | Secrets Manager + OIDC; GitHub no guarda ninguna clave AWS |
 | Monitoreo en CloudWatch | ✅ | Logs por servicio (14 días), access logs de API Gateway, alarmas y panel (`07-observabilidad.yaml`) |
 | Consumo y escalabilidad | ✅ | Autoescalado por CPU al 65 % en los 4 servicios; Budget de 30 USD con alertas |
-| **Parte 5.** Validación final (app pública, servicios operativos, CRUD, S3, IAM, monitoreo) | 🟡 | Se comprueba al ejecutar el script (incluye prueba de salud de los 4 servicios) |
+| **Parte 5.** Validación final (app pública, servicios operativos, CRUD, S3, IAM, monitoreo) | ✅ | 15/12/2026: web 200, `/api/v1/{servicio}/salud` 200 en los 4, rutas protegidas 401 sin sesión, API Gateway directo 403, S3 directo 403, HTTP→HTTPS 301, cabeceras HSTS/nosniff/X-Frame/Referrer |
 | Mejoras respecto a entregas anteriores | ✅ | Sección «Mejoras» de abajo |
-| **Entrega.** Código fuente | 👤 | Subir a GitHub (plan de 3 cuentas) |
-| Evidencias de AWS | 👤 | Capturas tras el despliegue (ECR, ECS, API Gateway, CloudWatch, IAM) |
+| **Entrega.** Código fuente | ✅ | `main` en GitHub; CI verde en cada commit |
+| Evidencias de AWS | 👤 | Mostrar en el video la consola: ECR, ECS (servicios y tareas), API Gateway (rutas), CloudWatch (logs y alarmas), IAM (roles por servicio) |
 | Video ≤ 10 min, todos explican su aporte | 👤 | Guion en `docs/aws/GUION_VIDEO.md` |
 | No dejar recursos activos innecesarios | 🟡 | Tras grabar, bajar `DesiredCount` a 0 o borrar la pila `ecs` (con confirmación) |
 
@@ -81,7 +81,15 @@ Código: `services/ms-*` (cada uno con su `Dockerfile` y su `main.py`), núcleo 
 | RNF-08 Costos | ✅ | Budget, etiquetas `Proyecto=EcoRAEE`, estimación mensual |
 | RNF-09 Reproducibilidad | ✅ | Todo se recrea desde plantillas y scripts |
 
-## Endurecimiento agregado hoy (sin costo extra)
+## Agregado el 15/12/2026
+
+- **Cabeceras de seguridad** en CloudFront (política administrada SecurityHeadersPolicy) para la web y `/api/*`.
+- **OIDC de GitHub** con el sujeto inmutable (`repo:owner@id/repo@id`) y `ecs:DescribeTaskDefinition` con recurso comodín (la acción no admite ARN).
+- **Ruta secreta de demostración** `#/demo/<llave>`: la llave y la clave de las cuentas sintéticas viven en Secrets Manager (`ecoraee-prod/demo`); sin llave el login no muestra cuentas y una llave falsa devuelve 404.
+- **Chispa con n8n + Gemini en Fargate** (`12-n8n.yaml`): solo el webhook se expone como `POST /api/v1/chispa`; el flujo valida la sesión con `/auth/me` antes de llamar a Gemini; editor desactivado.
+- **SES**: solicitud de salida del sandbox enviada (en revisión); mientras tanto solo se entrega a direcciones verificadas.
+
+## Endurecimiento agregado (sin costo extra)
 
 - Tareas ECS con **sistema de archivos de solo lectura** (solo `/tmp` y `/app/almacen` escribibles), `init` para señales y **health check** del contenedor. Verificado en local: la app arranca, `/api/v1/salud` responde 200 y escribir en `/app` falla.
 - **Circuit breaker con rollback**: si una versión nueva no arranca, ECS vuelve sola a la anterior.
