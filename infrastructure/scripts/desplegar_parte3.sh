@@ -96,7 +96,7 @@ aws ecr get-login-password | docker login --username AWS --password-stdin "$regi
 mkdir -p "$raiz/backend/wheels"
 for s in "${servicios[@]}"; do
   img="$registro/$prefijo/ms-$s"
-  docker build --pull -f "$raiz/services/ms-$s/Dockerfile" -t "$img:$tag" -t "$img:latest" "$raiz"
+  docker build --pull --provenance=false --sbom=false -f "$raiz/services/ms-$s/Dockerfile" -t "$img:$tag" -t "$img:latest" "$raiz"
   docker push "$img:$tag"; docker push "$img:latest"
 done
 

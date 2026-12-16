@@ -59,7 +59,7 @@ jobs:
           sha="${GITHUB_SHA:0:12}"
           for servicio in identidad inventario trazabilidad analitica; do
             imagen="$REGISTRY/$PREFIJO/ms-$servicio"
-            docker build -f "services/ms-$servicio/Dockerfile" -t "$imagen:$sha" -t "$imagen:latest" .
+            docker build --provenance=false --sbom=false -f "services/ms-$servicio/Dockerfile" -t "$imagen:$sha" -t "$imagen:latest" .
             docker push "$imagen:$sha"
             docker push "$imagen:latest"
             echo "$servicio=$imagen:$sha" >> "$GITHUB_OUTPUT"
