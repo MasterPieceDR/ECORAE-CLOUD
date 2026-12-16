@@ -139,23 +139,8 @@
                 },
                 {
                   "Effect": "Allow",
-                  "Action": [
-                    "ecs:DescribeTaskDefinition"
-                  ],
-                  "Resource": [
-                    {
-                      "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/${Prefijo}-identidad:*"
-                    },
-                    {
-                      "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/${Prefijo}-inventario:*"
-                    },
-                    {
-                      "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/${Prefijo}-trazabilidad:*"
-                    },
-                    {
-                      "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/${Prefijo}-analitica:*"
-                    }
-                  ]
+                  "Action": "ecs:DescribeTaskDefinition",
+                  "Resource": "*"
                 },
                 {
                   "Effect": "Allow",
