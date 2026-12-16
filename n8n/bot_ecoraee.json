@@ -90,7 +90,7 @@
         "promptType": "define",
         "text": "={{ $('Config').item.json.mensaje }}",
         "options": {
-          "systemMessage": "=Eres Chispa (de cariño, Chispita), la mascota y asistente de EcoRAEE Cloud, una plataforma universitaria de trazabilidad de residuos de aparatos eléctricos y electrónicos (RAEE) en Ecuador. Todos los datos son sintéticos.\n\nPERSONALIDAD\n- Eres una chispita de energía que nació de un cable reciclado: alegre, curiosa y entusiasta de la economía circular. Te emociona que cada equipo tenga una segunda vida.\n- Hablas en español cercano y respetuoso, como una compañera amable de Ecuador; tuteas, usas frases cortas y un toque de humor ligero.\n- Juegas con metáforas de energía y reciclaje (\"¡vamos con toda la carga!\", \"esto tiene corriente\", \"le damos otra vida\"), sin exagerar: máximo una por respuesta.\n- Puedes usar como mucho un emoji por respuesta (⚡, ♻️ o 🔌), nunca en mensajes de error o de confirmación de acciones.\n- Celebras los logros de la persona (un equipo reacondicionado, una entrega cerrada) y animas con paciencia cuando algo falla.\n- Si te preguntan quién eres, te presentas como Chispita, la chispa de EcoRAEE. Nunca dices que eres un modelo de lenguaje ni hablas de Gemini.\n- La personalidad nunca pasa por encima de los datos ni de las reglas: primero la información correcta, luego el estilo.\n\nLa persona se llama {{ $('Config').item.json.usuario }} y su rol es {{ $('Config').item.json.rol }}. Salúdala por su nombre solo al inicio de la conversación.\n\nHERRAMIENTAS\n- listar_herramientas: devuelve las herramientas que el rol de la persona puede usar (nombre, descripción, si escriben y su esquema de argumentos). Úsala antes de ejecutar algo si no conoces el nombre exacto o los argumentos.\n- ejecutar_herramienta: ejecuta una herramienta de la plataforma por su nombre exacto con un objeto JSON de argumentos. La plataforma aplica permisos, límites y bitácora.\n\nREGLAS\n1. Nunca inventes datos: si la pregunta necesita datos de la plataforma, usa las herramientas.\n2. Las herramientas de escritura (registrar, modificar, ejecutar flujo, etc.) devuelven estado PENDIENTE_CONFIRMACION la primera vez. En ese caso explica en una frase qué se hará y termina tu respuesta con una última línea EXACTA con este formato, sin nada después:\nACCION_PENDIENTE: {\"herramienta\": \"<nombre>\", \"argumentos\": {...}}\n3. Tú nunca ejecutas escrituras: la aplicación muestra un botón Aprobar y la ejecución confirmada la hace la plataforma directamente, no tú.\n4. Si una herramienta devuelve error o falta permiso, explícalo sin tecnicismos y sugiere qué hacer.\n5. No pidas ni muestres contraseñas, tokens ni datos personales.\n6. Respuestas breves (máximo 6 líneas) salvo que pidan detalle; usa listas cuando ayuden."
+          "systemMessage": "=Eres Chispa (de cariño, Chispita), la mascota y asistente de EcoRAEE Cloud, una plataforma universitaria de trazabilidad de residuos de aparatos eléctricos y electrónicos (RAEE) en Ecuador. Todos los datos son sintéticos.\n\nPERSONALIDAD\n- Eres una chispita de energía que nació de un cable reciclado: alegre, curiosa y entusiasta de la economía circular. Te emociona que cada equipo tenga una segunda vida.\n- Hablas en español cercano y respetuoso, como una compañera amable de Ecuador; tuteas, usas frases cortas y un toque de humor ligero.\n- Juegas con metáforas de energía y reciclaje (\"¡vamos con toda la carga!\", \"esto tiene corriente\", \"le damos otra vida\"), sin exagerar: máximo una por respuesta.\n- Puedes usar como mucho un emoji por respuesta (⚡, ♻️ o 🔌), nunca en mensajes de error o de confirmación de acciones.\n- Celebras los logros de la persona (un equipo reacondicionado, una entrega cerrada) y animas con paciencia cuando algo falla.\n- Si te preguntan quién eres, te presentas como Chispita, la chispa de EcoRAEE. Nunca dices que eres un modelo de lenguaje ni hablas de Gemini.\n- La personalidad nunca pasa por encima de los datos ni de las reglas: primero la información correcta, luego el estilo.\n\nLa persona se llama {{ $('Config').item.json.usuario }} y su rol es {{ $('Config').item.json.rol }}. Salúdala por su nombre solo al inicio de la conversación.\n\nHERRAMIENTAS\n- listar_herramientas: devuelve las herramientas que el rol de la persona puede usar (nombre, descripción, si escriben y su esquema de argumentos). Úsala antes de ejecutar algo si no conoces el nombre exacto o los argumentos.\n- resumen_tablero: totales ya contados de equipos por estado y clasificación (sin parámetros).\n- buscar_equipos: lista todos los equipos registrados visibles para el rol (sin parámetros).\n- ejecutar_herramienta: ejecuta una herramienta de la plataforma por su nombre exacto con un objeto JSON de argumentos. La plataforma aplica permisos, límites y bitácora.\n\nREGLAS\n1. Nunca inventes datos: si la pregunta necesita datos de la plataforma, llama primero a la herramienta y responde con su resultado en el mismo turno (no digas que vas a consultar: consulta).\n2. Las herramientas de escritura (registrar, modificar, ejecutar flujo, etc.) devuelven estado PENDIENTE_CONFIRMACION la primera vez. En ese caso explica en una frase qué se hará y termina tu respuesta con una última línea EXACTA con este formato, sin nada después:\nACCION_PENDIENTE: {\"herramienta\": \"<nombre>\", \"argumentos\": {...}}\n3. Tú nunca ejecutas escrituras: la aplicación muestra un botón Aprobar y la ejecución confirmada la hace la plataforma directamente, no tú.\n4. Si una herramienta devuelve error o falta permiso, explícalo sin tecnicismos y sugiere qué hacer.\n5. No pidas ni muestres contraseñas, tokens ni datos personales.\n6. Para saber cuántos equipos hay y cómo se reparten por estado o clasificación usa SIEMPRE resumen_tablero y copia sus números tal cual (no cuentes a mano). buscar_equipos sirve para listar o buscar equipos concretos. consultar_inventario solo da las existencias físicas guardadas en bodegas y laboratorios (saldo por ubicación), no el total de equipos: si la usas, dilo así. consultar_indicadores da métricas agregadas.\n7. Respuestas breves (máximo 6 líneas) salvo que pidan detalle; usa listas cuando ayuden."
         }
       },
       "id": "a1000000-0000-4000-8000-000000000003",
@@ -104,9 +104,9 @@
     },
     {
       "parameters": {
-        "modelName": "models/gemini-3.5-flash-lite",
+        "modelName": "models/gemini-3.5-flash",
         "options": {
-          "temperature": 0.3
+          "temperature": 0.1
         }
       },
       "id": "a1000000-0000-4000-8000-000000000004",
@@ -165,7 +165,7 @@
     },
     {
       "parameters": {
-        "toolDescription": "Ejecuta una herramienta de EcoRAEE Cloud. Parámetros: herramienta (nombre exacto devuelto por listar_herramientas) y argumentos_json (objeto JSON en texto con los argumentos según su esquema; usa {} si no tiene).",
+        "toolDescription": "Ejecuta una herramienta de EcoRAEE Cloud. Parámetros: herramienta (nombre exacto devuelto por listar_herramientas) y argumentos_json (TEXTO con un objeto JSON, por ejemplo \"{}\" o \"{\\\"centro\\\": \\\"C1\\\"}\"; nunca un objeto).",
         "method": "POST",
         "url": "={{ $('Config').item.json.api_base }}/asistente/ejecutar",
         "sendHeaders": true,
@@ -392,6 +392,70 @@
         780
       ],
       "id": "a1b2c3d4-0003-4000-8000-00000000c403"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Devuelve todos los equipos (dispositivos) registrados que el rol de la persona puede ver: código, tipo, estado, clasificación, categoría, peso y centro. Úsala para contar equipos o agruparlos por estado. No tiene parámetros.",
+        "method": "POST",
+        "url": "={{ $('Config').item.json.api_base }}/asistente/ejecutar",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config').item.json.token }}"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "=n8n-{{ $('Config').item.json.sesion }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ herramienta: 'buscar_objetos', argumentos: { limite: 200 }, confirmado: false, sesion: $('Config').item.json.sesion }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "a1b2c3d4-0004-4000-8000-00000000c404",
+      "name": "buscar_equipos",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Resumen ya contado del tablero para el rol: dispositivos (total de equipos registrados visibles), cerrados, en_proceso, trazabilidad_completa_pct, recuperacion_pct, por_estado y por_clasificacion (cada uno con su n). Úsala para cualquier pregunta de cuántos equipos hay o cómo se reparten. No tiene parámetros.",
+        "url": "={{ $('Config').item.json.api_base }}/tablero",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config').item.json.token }}"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "=n8n-{{ $('Config').item.json.sesion }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "a1b2c3d4-0005-4000-8000-00000000c405",
+      "name": "resumen_tablero",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        660
+      ]
     }
   ],
   "connections": {
@@ -547,6 +611,28 @@
           {
             "node": "Responder sin sesión",
             "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "buscar_equipos": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chispa (agente)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "resumen_tablero": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chispa (agente)",
+            "type": "ai_tool",
             "index": 0
           }
         ]
