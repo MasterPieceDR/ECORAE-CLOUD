@@ -35,6 +35,9 @@ class Config(BaseSettings):
     cognito_user_pool_id: str = ""
     cognito_client_id: str = ""
     demo: bool = True                               # expone las cuentas sintéticas en el inicio de sesión
+    demo_secret_arn: str | None = None              # {"llave", "clave"}: en producción la demo solo se abre por la ruta secreta
+    demo_llave: str = ""
+    demo_clave: str = ""
 
     # Almacenamiento de evidencias y videos
     almacen_modo: str = "local"                     # local | s3
@@ -92,6 +95,13 @@ def config() -> Config:
         c.origin_secret = _secreto(c.origin_secret_arn, c.aws_region)
         if not c.origin_secret:
             raise RuntimeError("Secreto del origen vacío")
+    if c.demo_secret_arn:
+        d = json.loads(_secreto(c.demo_secret_arn, c.aws_region))
+        c.demo_llave, c.demo_clave = d["llave"], d["clave"]
+        if len(c.demo_llave) < 24 or len(c.demo_clave) < 16:
+            raise RuntimeError("Secreto de demostración demasiado corto")
+    if c.entorno == "produccion" and not c.demo_llave:
+        c.demo = False                              # sin llave secreta no se exponen cuentas en producción
     if c.entorno == "produccion" and c.jwt_secreto == "cambiar-en-produccion":
         raise RuntimeError("JWT_SECRETO no configurado en producción")
     return c

@@ -1,6 +1,7 @@
 """Inicio de sesión, registro y perfil."""
 from __future__ import annotations
 
+import hmac
 import secrets
 import re
 from typing import Literal
@@ -132,13 +133,34 @@ async def organizaciones():
         return await conn.fetchval("SELECT api.fn_organizaciones_publicas()")
 
 
+def _cuentas_demo(clave: str) -> dict:
+    return {"habilitado": True, "clave": clave,
+            "cuentas": [{"correo": f"{a}@ejemplo.invalid", "alias": a, "rol": r, "descripcion": d} for a, r, d in DEMO]}
+
+
 @router.get("/demo")
 async def cuentas_demo():
-    """Cuentas sintéticas para la demostración (desactivar con DEMO=false en producción)."""
-    if not config().demo:
+    """Cuentas sintéticas en desarrollo. Con llave configurada (producción) solo se entregan por POST /auth/demo."""
+    c = config()
+    if not c.demo or c.demo_llave:
         return {"habilitado": False, "cuentas": []}
-    return {"habilitado": True, "clave": CLAVE_DEMO,
-            "cuentas": [{"correo": f"{a}@ejemplo.invalid", "alias": a, "rol": r, "descripcion": d} for a, r, d in DEMO]}
+    return _cuentas_demo(CLAVE_DEMO)
+
+
+class DemoIn(BaseModel):
+    llave: str = Field(min_length=8, max_length=128)
+
+
+@router.post("/demo")
+async def cuentas_demo_secretas(datos: DemoIn, request: Request):
+    """Ruta secreta de la demostración: la llave viaja en el cuerpo (no queda en registros de acceso)."""
+    ip = huella_ip(request)
+    controlar_intentos(ip)
+    c = config()
+    if not (c.demo and c.demo_llave and hmac.compare_digest(datos.llave.encode(), c.demo_llave.encode())):
+        registrar_fallo(ip)
+        raise ErrorAPI(404, "Recurso no encontrado.", "NO_ENCONTRADO")
+    return _cuentas_demo(c.demo_clave)
 
 
 @router.get("/me")

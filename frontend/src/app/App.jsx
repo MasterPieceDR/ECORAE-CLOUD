@@ -32,6 +32,7 @@ const lazyEl = (Component) => <Suspense fallback={<PageSkeleton />}><Component /
 const router = createHashRouter([
   { path: '/', element: lazyEl(LandingPage), errorElement: <ErrorRuta /> },
   { path: '/login', element: lazyEl(LoginPage), errorElement: <ErrorRuta /> },
+  { path: '/demo/:llave', element: lazyEl(LoginPage), errorElement: <ErrorRuta /> },
   {
     path: '/app',
     element: <RequireAuth><AppLayout /></RequireAuth>,

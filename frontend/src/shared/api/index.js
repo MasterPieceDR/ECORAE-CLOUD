@@ -11,6 +11,7 @@ export const api = {
   reenviarCodigo: (correo) => http.post('/auth/reenviar-codigo', { correo }),
   me: () => http.get('/auth/me'),
   cuentasDemo: () => http.get('/auth/demo'),
+  cuentasDemoSecretas: (llave) => http.post('/auth/demo', { llave }),
   organizacionesPublicas: () => http.get('/auth/organizaciones'),
   // catálogos e indicadores
   catalogos: () => http.get('/catalogos'),

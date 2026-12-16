@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { motion } from 'motion/react';
 
@@ -58,7 +58,12 @@ export function LoginPage() {
 
 
 
-  useEffect(() => { api.cuentasDemo().then(setDemo, () => setDemo({ habilitado: false })); }, []);
+  const { llave } = useParams();
+
+  useEffect(() => {
+    const pedir = llave ? api.cuentasDemoSecretas(llave) : api.cuentasDemo();
+    pedir.then(setDemo, () => setDemo({ habilitado: false }));
+  }, [llave]);
 
   useEffect(() => { if (tab === 'register' && !orgs.length) api.organizacionesPublicas().then(setOrgs, () => {}); }, [tab, orgs.length]);
 
@@ -212,9 +217,9 @@ export function LoginPage() {
 
           {tab === 'login' && demo?.habilitado && (
 
-            <details className="demo">
+            <details className="demo" open={Boolean(llave)}>
 
-              <summary>Cuentas de demostración</summary><p className="hint">Datos sintéticos · clave {demo.clave}</p>
+              <summary>Cuentas de demostración</summary><p className="hint">{llave ? 'Datos sintéticos · elige un rol para entrar' : `Datos sintéticos · clave ${demo.clave}`}</p>
 
               <div className="demo__grid">
 

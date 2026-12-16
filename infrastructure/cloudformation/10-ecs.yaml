@@ -15,6 +15,11 @@
     "SecretoJWT": {
       "Type": "String"
     },
+    "SecretoDemo": {
+      "Type": "String",
+      "Default": "",
+      "Description": "ARN del secreto {llave, clave} de las cuentas de demostracion; vacio = demo apagada"
+    },
     "SecretoOrigen": {
       "Type": "String"
     },
@@ -256,6 +261,17 @@
                     },
                     {
                       "Ref": "SecretoJWT"
+                    },
+                    {
+                      "Fn::If": [
+                        "HayDemo",
+                        {
+                          "Ref": "SecretoDemo"
+                        },
+                        {
+                          "Ref": "AWS::NoValue"
+                        }
+                      ]
                     }
                   ]
                 },
@@ -360,7 +376,27 @@
               },
               {
                 "Name": "DEMO",
-                "Value": "false"
+                "Value": {
+                  "Fn::If": [
+                    "HayDemo",
+                    "true",
+                    "false"
+                  ]
+                }
+              },
+              {
+                "Fn::If": [
+                  "HayDemo",
+                  {
+                    "Name": "DEMO_SECRET_ARN",
+                    "Value": {
+                      "Ref": "SecretoDemo"
+                    }
+                  },
+                  {
+                    "Ref": "AWS::NoValue"
+                  }
+                ]
               },
               {
                 "Name": "ALMACEN_MODO",
@@ -2989,6 +3025,18 @@
     }
   },
   "Conditions": {
+    "HayDemo": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "SecretoDemo"
+            },
+            ""
+          ]
+        }
+      ]
+    },
     "ConAccesoBD": {
       "Fn::Not": [
         {
