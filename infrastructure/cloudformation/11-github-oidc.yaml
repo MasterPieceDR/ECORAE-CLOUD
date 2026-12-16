@@ -87,7 +87,10 @@
               "Condition": {
                 "StringEquals": {
                   "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-                  "token.actions.githubusercontent.com:sub": "repo:MasterPieceDR/ECORAE-CLOUD:environment:produccion"
+                  "token.actions.githubusercontent.com:sub": [
+                    "repo:MasterPieceDR/ECORAE-CLOUD:environment:produccion",
+                    "repo:MasterPieceDR@185435926/ECORAE-CLOUD@1469608538:environment:produccion"
+                  ]
                 }
               }
             }
