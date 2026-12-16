@@ -86,7 +86,7 @@ Código: `services/ms-*` (cada uno con su `Dockerfile` y su `main.py`), núcleo 
 - **Cabeceras de seguridad** en CloudFront (política administrada SecurityHeadersPolicy) para la web y `/api/*`.
 - **OIDC de GitHub** con el sujeto inmutable (`repo:owner@id/repo@id`) y `ecs:DescribeTaskDefinition` con recurso comodín (la acción no admite ARN).
 - **Ruta secreta de demostración** `#/demo/<llave>`: la llave y la clave de las cuentas sintéticas viven en Secrets Manager (`ecoraee-prod/demo`); sin llave el login no muestra cuentas y una llave falsa devuelve 404.
-- **Chispa con n8n + Gemini en Fargate** (`12-n8n.yaml`): solo el webhook se expone como `POST /api/v1/chispa`; el flujo valida la sesión con `/auth/me` antes de llamar a Gemini; editor desactivado.
+- **Chispita (asistente) con n8n + Google Gemini en Railway**: el frontend llama al webhook con CORS limitado al dominio de CloudFront; el flujo valida la sesión con `/auth/me` antes de llamar a Gemini y usa la API de AWS con el token del propio usuario. Se probó una variante en Fargate (`12-n8n.yaml`) y se retiró para no dejar recursos sin uso.
 - **SES**: solicitud de salida del sandbox enviada (en revisión); mientras tanto solo se entrega a direcciones verificadas.
 
 ## Endurecimiento agregado (sin costo extra)

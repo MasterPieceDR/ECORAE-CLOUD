@@ -86,7 +86,7 @@ s_ident = nodo("ms-identidad\n(usuarios, JWT, roles,\ncuentas demo)", "fargate",
 s_inv = nodo("ms-inventario\n(dispositivos, lotes,\noutbox)", "fargate", "computo", 250, 60, ecs, 48)
 s_traz = nodo("ms-trazabilidad\n(movimientos, evidencias,\nconsumidor SQS)", "fargate", "computo", 50, 240, ecs, 48)
 s_ana = nodo("ms-analitica\n(tablero, red, pronóstico)", "fargate", "computo", 250, 240, ecs, 48)
-s_n8n = nodo("Chispa · n8n\n(asistente con Gemini,\nsolo webhook)", "fargate", "computo", 150, 420, ecs, 48)
+s_n8n = caja("Chispita · n8n en Railway\n(agente con Google Gemini;\nvalida la sesión con /auth/me)", "rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF4E5;strokeColor=#ED7100;fontSize=11;fontStyle=1;", 10, 470, 150, 70)
 
 subpriv = caja("Subredes privadas de datos", grupo("group_security_group", "#DD344C", punteado=True), 530, 40, 160, 260, vpc)
 rds = nodo("Amazon RDS\nPostgreSQL 16\n(TLS verify-full,\nRLS, login por servicio)", "rds", "datos", 50, 60, subpriv)
@@ -98,7 +98,7 @@ s3ev = nodo("S3 evidencias\ny contenidos\n(URL prefirmadas)", "s3", "almacen", 1
 ses = nodo("Amazon SES\n(código de verificación)", "simple_email_service", "integracion", 1310, 420, region)
 
 ecr = nodo("Amazon ECR\n(5 repositorios,\nescaneo al subir)", "ecr", "computo", 250, 600, region)
-secrets = nodo("Secrets Manager\n(BD, JWT, origen,\ndemo, Gemini)", "secrets_manager", "seguridad", 1190, 580, region)
+secrets = nodo("Secrets Manager\n(BD, JWT, origen,\ndemo)", "secrets_manager", "seguridad", 1190, 580, region)
 iam = nodo("IAM\n(rol por servicio,\nOIDC de GitHub)", "identity_and_access_management", "seguridad", 1310, 580, region)
 cw = nodo("Amazon CloudWatch\n(logs 14 días, alarmas,\npanel, autoescalado 65 %)", "cloudwatch", "gestion", 1190, 730, region)
 trail = nodo("AWS CloudTrail", "cloudtrail", "gestion", 1310, 730, region)
@@ -111,7 +111,7 @@ flecha(cf, s3web, "SPA (React)")
 flecha(cf, apigw, "/api/*")
 flecha(apigw, link)
 flecha(link, cmap)
-for s in (s_ident, s_inv, s_traz, s_ana, s_n8n):
+for s in (s_ident, s_inv, s_traz, s_ana):
     flecha(cmap, s, punteada=True, color="#8C4FFF")
 for s in (s_ident, s_inv, s_traz, s_ana):
     flecha(s, rds, color="#C925D1")
@@ -122,7 +122,8 @@ flecha(sqs, dlq, "fallos", punteada=True, color="#E7157B")
 flecha(s_traz, s3ev, "evidencias", color="#7AA116")
 flecha(s_inv, s3ev, color="#7AA116")
 flecha(s_ident, ses, "código", punteada=True)
-flecha(s_n8n, apigw, "herramientas con el token del usuario", punteada=True)
+flecha(usuario, s_n8n, "chat (webhook HTTPS, CORS solo del dominio)", punteada=True)
+flecha(s_n8n, cf, "herramientas con el token del usuario", punteada=True)
 flecha(github, ecr, "imágenes", color="#232F3E")
 flecha(github, s3web, "build + invalidación", punteada=True, color="#232F3E")
 flecha(ecr, ecs, "despliegue por servicio", punteada=True, color="#ED7100")
